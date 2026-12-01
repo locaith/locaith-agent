@@ -10,7 +10,7 @@ From **0.5.2** the extension needs a locaith.ai account. Until you sign in, the 
 
 ## Plans and usage allowances (from 17/11/2026)
 
-The Locaith-v5 models are metered the way Anthropic meters Claude. A paid plan — **Plus, Pro or Ultra**, bought in locaith.ai → Settings → Plans (`https://locaith.ai/#upgrade` opens it) — has an
+The Locaith-v5 models are metered the way Anthropic meters Claude. A paid plan — **Plus or Pro**, bought in locaith.ai → Settings → Plans (`https://locaith.ai/#upgrade` opens it) — has an
 allowance per **5-hour session** and per **week**; a window starts with your first message after the previous one ended. A **free account** has a small **one-time credit of free tokens** (a couple of
 short requests) that never refills. The server decides from your account's plan, so there is nothing to configure and nothing stored in the extension; allowances follow the real use of the model
 and are shown as percentages and renewal times, never as money. When one is used up the chat says which, when it renews and where to get more, with an **Upgrade** / **Buy a plan** button.

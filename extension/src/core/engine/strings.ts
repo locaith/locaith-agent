@@ -230,7 +230,7 @@ const vi = {
   gwOffline: 'Không kết nối được tới cổng Locaith — kiểm tra mạng (hoặc VPN/proxy) rồi bấm «Thử lại». Chi tiết: {detail}',
   // (0.7.9) Hạn mức kiểu Anthropic: gói trả phí có phiên 5 giờ + tuần; tài khoản miễn phí có token miễn phí MỘT LẦN. Bản vi giữ lời cổng nguyên văn; các câu này dành cho bản en
   // và làm dự phòng khi cổng không kèm lời. Chỉ phần trăm và giờ làm mới — không bao giờ có số tiền.
-  gwFreeExhausted: 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus, Pro hoặc Ultra tại {url} để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.',
+  gwFreeExhausted: 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus hoặc Pro tại {url} để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.',
   gwLimitHead: 'Bạn đã dùng hết {what} của {who}. Hạn mức làm mới sau {span}.',
   gwLimitHeadNoTime: 'Bạn đã dùng hết {what} của {who}.',
   gwWhat5h: 'hạn mức 5 giờ',
@@ -464,7 +464,7 @@ const en: typeof vi = {
   gwOverloaded: 'The Locaith gateway is overloaded or under maintenance. Wait a few minutes, then press “Retry”.',
   gwModelGone: 'This Locaith model does not exist or has been retired. Pick another model from the list.',
   gwOffline: 'Could not reach the Locaith gateway — check your network (or VPN/proxy), then press “Retry”. Details: {detail}',
-  gwFreeExhausted: 'You have used up the free tokens of this account. Buy a Plus, Pro or Ultra plan at {url} to keep using it — or pick another model with your own API key.',
+  gwFreeExhausted: 'You have used up the free tokens of this account. Buy a Plus or Pro plan at {url} to keep using it — or pick another model with your own API key.',
   gwLimitHead: 'You have used up the {what} allowance of {who}. It renews in {span}.',
   gwLimitHeadNoTime: 'You have used up the {what} allowance of {who}.',
   gwWhat5h: '5-hour',

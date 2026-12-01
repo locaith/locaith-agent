@@ -2,7 +2,7 @@
   "name": "locaith-agent",
   "displayName": "Locaith AI Agent",
   "description": "%ext.description%",
-  "version": "0.7.21",
+  "version": "0.7.22",
   "publisher": "LocaithAI",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -397,23 +397,47 @@
             "items": {
               "type": "object",
               "properties": {
-                "matcher": { "type": "string" },
+                "matcher": {
+                  "type": "string"
+                },
                 "hooks": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "type": { "type": "string", "enum": ["command"] },
-                      "command": { "type": "string" },
-                      "timeout": { "type": "number", "minimum": 1, "maximum": 600 },
-                      "name": { "type": "string" },
-                      "env": { "type": "object", "additionalProperties": { "type": "string" } }
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "command"
+                        ]
+                      },
+                      "command": {
+                        "type": "string"
+                      },
+                      "timeout": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 600
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "env": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
                     },
-                    "required": ["command"]
+                    "required": [
+                      "command"
+                    ]
                   }
                 }
               },
-              "required": ["hooks"]
+              "required": [
+                "hooks"
+              ]
             }
           }
         },
@@ -431,7 +455,9 @@
         },
         "locaithAgent.hooksPassEnv": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "machine",
           "markdownDescription": "%cfg.hooksPassEnv%"
@@ -444,28 +470,36 @@
         },
         "locaithAgent.permissions.allow": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "machine-overridable",
           "markdownDescription": "%cfg.permissions.allow%"
         },
         "locaithAgent.permissions.ask": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "resource",
           "markdownDescription": "%cfg.permissions.ask%"
         },
         "locaithAgent.permissions.deny": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "resource",
           "markdownDescription": "%cfg.permissions.deny%"
         },
         "locaithAgent.permissions.trustedWorkspaceAllow": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "machine",
           "markdownDescription": "%cfg.permissions.trustedWorkspaceAllow%"

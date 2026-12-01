@@ -456,11 +456,13 @@ describe('Thông điệp lỗi cổng theo nhóm (vi/en, kèm hành động)', (
     const en = gatewayErrorText(e, 'en')!;
     expect(en).toMatch(/free tokens/i);
     expect(en).toContain('https://locaith.ai/#upgrade');
-    expect(en).toMatch(/Plus, Pro or Ultra/);
+    expect(en).toMatch(/Plus or Pro plan/);
+    expect(en).not.toMatch(/Ultra/);
     expect(en).not.toMatch(/today|tomorrow|quota/i);
     // cổng không kèm lời: vi dùng câu chuẩn (cũng có địa chỉ)
     const bare = classifyGatewayError('locaith', 402, JSON.stringify({ error: { code: 'locaith_quota' }, entitlement: { state: 'free_exhausted' } }), undefined)!;
-    expect(gatewayErrorText(bare, 'vi')).toMatch(/token miễn phí.*Plus, Pro hoặc Ultra.*https:\/\/locaith\.ai\/#upgrade/);
+    expect(gatewayErrorText(bare, 'vi')).toMatch(/token miễn phí.*Plus hoặc Pro tại https:\/\/locaith\.ai\/#upgrade/);
+    expect(gatewayErrorText(bare, 'vi')).not.toMatch(/Ultra/);
   });
   it('hết hạn mức phiên 5 giờ / tuần của gói: vi giữ lời cổng; en dựng câu từ khối entitlement — gói, cửa sổ, còn bao lâu, nơi nâng cấp (không nâng cấp được thì chỉ nói chờ)', () => {
     const mk = (state: string, plan: string, secs: number | undefined, canUpgrade = true) =>
@@ -468,7 +470,7 @@ describe('Thông điệp lỗi cổng theo nhóm (vi/en, kèm hành động)', (
     expect(gatewayErrorText(mk('limit_session', 'plus', 7800), 'vi')).toBe('Lời của cổng.');
     expect(gatewayErrorText(mk('limit_session', 'plus', 7800), 'en')).toBe('You have used up the 5-hour allowance of your Plus plan. It renews in 2 h 10 min. Upgrade at https://locaith.ai/#upgrade for more — or pick another model with your own API key.');
     expect(gatewayErrorText(mk('limit_week', 'pro', 190_000), 'en')).toBe('You have used up the weekly allowance of your Pro plan. It renews in 2 d 4 h. Upgrade at https://locaith.ai/#upgrade for more — or pick another model with your own API key.');
-    expect(gatewayErrorText(mk('limit_week', 'ultra', 3600, false), 'en')).toBe('You have used up the weekly allowance of your Ultra plan. It renews in 1 h. Wait for it to renew — or pick another model with your own API key.');
+    expect(gatewayErrorText(mk('limit_week', 'pro', 3600, false), 'en')).toBe('You have used up the weekly allowance of your Pro plan. It renews in 1 h. Wait for it to renew — or pick another model with your own API key.');
     expect(gatewayErrorText(mk('limit_session', 'free', undefined), 'en')).toBe('You have used up the 5-hour allowance of your free account. Upgrade at https://locaith.ai/#upgrade for more — or pick another model with your own API key.');
     for (const e of [mk('limit_session', 'plus', 7800), mk('limit_week', 'pro', 190_000)]) {
       expect(gatewayErrorText(e, 'en')).not.toMatch(/\$|usd|dollar/i);

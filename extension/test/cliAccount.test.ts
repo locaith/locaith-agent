@@ -204,8 +204,8 @@ describe('locaith whoami', () => {
     it('hết hạn mức phiên / tuần: nói HẾT, làm mới sau bao lâu và nâng cấp ở đâu; gói cao nhất thì không mời nâng cấp', async () => {
       const s = await run({ state: 'limit_session', plan: 'plus', usage: { session: { percent: 100, resets_in_s: 3600 }, week: { percent: 70, resets_in_s: 400000 } }, can_upgrade: true, upgrade_url: URL }, 'plus');
       expect(s).toContain('ĐÃ HẾT hạn mức 5 giờ — làm mới sau 1 giờ; nâng cấp tại ' + URL + ' để có thêm hạn mức');
-      const w = await run({ state: 'limit_week', plan: 'ultra', usage: { session: { percent: 10, resets_in_s: 100 }, week: { percent: 100, resets_in_s: 2 * 86400 } }, can_upgrade: false }, 'ultra');
-      expect(w).toContain('gói Ultra');
+      const w = await run({ state: 'limit_week', plan: 'pro', usage: { session: { percent: 10, resets_in_s: 100 }, week: { percent: 100, resets_in_s: 2 * 86400 } }, can_upgrade: false }, 'pro');
+      expect(w).toContain('gói Pro');
       expect(w).toContain('ĐÃ HẾT hạn mức tuần — làm mới sau 2 ngày');
       expect(w).not.toContain('nâng cấp tại');
     });
@@ -214,9 +214,10 @@ describe('locaith whoami', () => {
       const free = await run({ state: 'free', plan: 'free', usage: { credit: { percent: 40 } }, upgrade_url: URL });
       expect(free).toContain('Dùng Locaith-v5: tài khoản miễn phí');
       expect(free).toContain('token miễn phí: đã dùng 40% (một lần, không làm mới)');
-      expect(free).toContain('hết thì mua gói Plus, Pro hoặc Ultra tại ' + URL);
+      expect(free).toContain('hết thì mua gói Plus hoặc Pro tại ' + URL);
+      expect(free).not.toContain('Ultra');
       const out = await run({ state: 'free_exhausted', plan: 'free', usage: { credit: { percent: 100 } }, upgrade_url: URL });
-      expect(out).toContain('ĐÃ HẾT token miễn phí — mua gói Plus, Pro hoặc Ultra tại ' + URL);
+      expect(out).toContain('ĐÃ HẾT token miễn phí — mua gói Plus hoặc Pro tại ' + URL);
     });
 
     it('tài khoản nội bộ / chưa xác minh có câu riêng; trạng thái lạ → không in dòng (không đoán); địa chỉ thiếu → địa chỉ chuẩn', async () => {

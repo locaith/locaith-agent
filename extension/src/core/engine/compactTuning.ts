@@ -33,14 +33,24 @@ export const AUTO_CAP_TOKENS = 400_000;
 /** Cửa sổ lớn hơn mức này mới bị trần tự động. */
 export const AUTO_CAP_WINDOW_ABOVE = 400_000;
 /**
- * Độ trễ khi lược vì chạm ngưỡng nén bị TRẦN chặn: lược xuống còn ~93% ngưỡng (không phải sát ngưỡng). Lược sát ngưỡng làm lịch sử đổi ở ĐẦU hội thoại mỗi lượt
- * → cả tiền tố ~300k token mất bộ nhớ đệm mỗi lượt (giá miss gấp 50 lần hit ở cổng Locaith). Chừa khoảng trống thì ~10–15 lượt mới phải lược một lần.
+ * Độ trễ khi lược vì chạm ngưỡng nén bị TRẦN chặn: lược xuống còn ~78% ngưỡng (không phải sát ngưỡng). Lược sát ngưỡng làm lịch sử đổi ở ĐẦU hội thoại mỗi lượt
+ * → cả tiền tố ~300k token mất bộ nhớ đệm mỗi lượt (giá miss gấp 50 lần hit ở cổng Locaith).
+ * 0.7.22: 0,93 → 0,78. Ở 0,93 mỗi đợt chỉ giải phóng ~28k token (400k → 372k) nên vài lượt lại một dòng «đã lược…/giải phóng…» — người dùng thấy lắt nhắt, công việc
+ * bị ngắt. Ở 0,78 mỗi đợt giải phóng ~88k: số đợt (và số lần mất bộ nhớ đệm) giảm ~3 lần; các kết quả bị lược vẫn đọc lại được khi cần.
  */
-export const CLEAR_TO_RATIO = 0.93;
+export const CLEAR_TO_RATIO = 0.78;
+
+/**
+ * 0.7.22: khi TÓM TẮT, phần đuôi giữ nguyên văn không vượt tỉ lệ này của ngưỡng nén (tính bằng token ước lượng), ít nhất `KEEP_TAIL_MIN_MESSAGES` tin.
+ * Trước đó giữ cứng 20 tin: khi 20 tin cuối nặng (kết quả công cụ dài) thì tóm tắt xong vẫn sát ngưỡng → vài lượt sau lại nén, mỗi lần chỉ giải phóng ít token.
+ */
+export const KEEP_TAIL_RATIO = 0.3;
+export const KEEP_TAIL_MIN_MESSAGES = 4;
 
 export const DEFAULT_COMPACT_TUNING: CompactTuning = {
   clearAtPercent: 40,
-  clearTargetPercent: 30,
+  // 0.7.22: 30 → 20 — mỗi đợt lược giải phóng 20% cửa sổ thay vì 10%: số đợt (và số dòng thông báo) giảm một nửa
+  clearTargetPercent: 20,
   keepRecentResults: 8,
   keepRecentMessages: 20,
   compactAtTokens: 0,

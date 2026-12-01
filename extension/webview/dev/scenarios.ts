@@ -1198,8 +1198,8 @@ export function planEndedScene(lang: 'vi' | 'en' = 'vi', kind: 'free' | 'session
   const URL = 'https://locaith.ai/#upgrade';
   const texts = {
     free: {
-      vi: 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus, Pro hoặc Ultra tại ' + URL + ' để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.',
-      en: 'You have used up the free tokens of this account. Buy a Plus, Pro or Ultra plan at ' + URL + ' to keep using it — or pick another model with your own API key.',
+      vi: 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus hoặc Pro tại ' + URL + ' để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.',
+      en: 'You have used up the free tokens of this account. Buy a Plus or Pro plan at ' + URL + ' to keep using it — or pick another model with your own API key.',
       label: { vi: 'Mua gói', en: 'Buy a plan' },
     },
     session: {
@@ -1208,8 +1208,8 @@ export function planEndedScene(lang: 'vi' | 'en' = 'vi', kind: 'free' | 'session
       label: { vi: 'Nâng cấp', en: 'Upgrade' },
     },
     top: {
-      vi: 'Bạn đã dùng hết hạn mức tuần của gói Ultra. Hạn mức làm mới sau 2 ngày 4 giờ (lúc 15:00 Thứ Hai 18/01, giờ Việt Nam). Hãy chờ hạn mức làm mới — hoặc chọn mô hình khác bằng API riêng của bạn.',
-      en: 'You have used up the weekly allowance of your Ultra plan. It renews in 2 d 4 h. Wait for it to renew — or pick another model with your own API key.',
+      vi: 'Bạn đã dùng hết hạn mức tuần của gói Pro. Hạn mức làm mới sau 2 ngày 4 giờ (lúc 15:00 Thứ Hai 18/01, giờ Việt Nam). Hãy chờ hạn mức làm mới — hoặc chọn mô hình khác bằng API riêng của bạn.',
+      en: 'You have used up the weekly allowance of your Pro plan. It renews in 2 d 4 h. Wait for it to renew — or pick another model with your own API key.',
       label: { vi: '', en: '' },
     },
   }[kind];

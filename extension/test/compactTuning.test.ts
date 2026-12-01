@@ -43,7 +43,7 @@ describe('đọc tham số từ cài đặt', () => {
     expect(compactTuningFrom(DEFAULT_ENGINE_SETTINGS)).toEqual(DEFAULT_COMPACT_TUNING);
     const t = compactTuningFrom({ clearToolResultsAtPercent: 150, keepRecentMessages: 1, compactAtTokens: -5, compactAtUserSet: true });
     expect(t.clearAtPercent).toBe(90);
-    expect(t.clearTargetPercent).toBe(30);
+    expect(t.clearTargetPercent).toBe(20); // 0.7.22: đích mặc định 30 → 20
     expect(t.keepRecentMessages).toBe(4);
     expect(t.compactAtTokens).toBe(0);
     expect(t.compactAtUserSet).toBe(true);

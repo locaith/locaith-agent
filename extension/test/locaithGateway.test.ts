@@ -164,7 +164,7 @@ describe('classifyGatewayError — các mã lỗi khác của cổng (lời củ
 
 describe('hạn mức kiểu Anthropic — 429 phiên 5 giờ / tuần, 402 token miễn phí hết (từ 17/11/2026)', () => {
   const SESSION_MSG = 'Bạn đã dùng hết hạn mức 5 giờ của gói Plus. Hạn mức làm mới sau 2 giờ 10 phút (lúc 17:10 hôm nay, giờ Việt Nam). Nâng cấp gói tại https://locaith.ai/#upgrade để có thêm hạn mức — hoặc chọn mô hình khác bằng API riêng của bạn.';
-  const FREE_MSG = 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus, Pro hoặc Ultra tại https://locaith.ai/#upgrade để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.';
+  const FREE_MSG = 'Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus hoặc Pro tại https://locaith.ai/#upgrade để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.';
   const body = (ent: unknown, message: string | null = SESSION_MSG) =>
     JSON.stringify({ error: { code: 'locaith_quota', type: 'rate_limit_error', ...(message !== null ? { message } : {}) }, ...(ent !== undefined ? { entitlement: ent } : {}) });
   const SESSION = { state: 'limit_session', plan: 'plus', scope: 'session', can_upgrade: true, upgrade_url: 'https://locaith.ai/#upgrade', usage: { session: { percent: 100, resets_in_s: 7800 }, week: { percent: 40, resets_in_s: 500000 } } };

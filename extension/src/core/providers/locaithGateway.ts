@@ -49,7 +49,7 @@ export const QUOTA_DEFAULT_MESSAGE = 'Bạn đã dùng hết hạn mức mô hì
 /** Trang mua gói trên locaith.ai (mở bảng «Gói cước» sau khi đăng nhập). Cổng gửi kèm địa chỉ của nó trong `entitlement.upgrade_url`. */
 export const LOCAITH_UPGRADE_URL = 'https://locaith.ai/#upgrade';
 /** Tài khoản miễn phí hết token miễn phí MỘT LẦN (không làm mới): chỉ còn cách mua gói. Cổng soạn câu này; đây là câu dự phòng khi cổng không kèm lời. */
-export const FREE_EXHAUSTED_DEFAULT_MESSAGE = `Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus, Pro hoặc Ultra tại ${LOCAITH_UPGRADE_URL} để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.`;
+export const FREE_EXHAUSTED_DEFAULT_MESSAGE = `Bạn đã dùng hết token miễn phí của tài khoản này. Hãy mua gói Plus hoặc Pro tại ${LOCAITH_UPGRADE_URL} để dùng tiếp — hoặc chọn mô hình khác bằng API riêng của bạn.`;
 /** Gói trả phí hết hạn mức phiên 5 giờ / tuần: câu dự phòng khi cổng không kèm lời. */
 export const LIMIT_SESSION_DEFAULT_MESSAGE = 'Bạn đã dùng hết hạn mức 5 giờ của gói hiện tại. Hạn mức sẽ làm mới sau ít phút đến vài giờ — hoặc nâng cấp gói, hoặc chọn mô hình khác bằng API riêng của bạn.';
 export const LIMIT_WEEK_DEFAULT_MESSAGE = 'Bạn đã dùng hết hạn mức tuần của gói hiện tại. Hạn mức làm mới khi hết tuần — hoặc nâng cấp gói, hoặc chọn mô hình khác bằng API riêng của bạn.';

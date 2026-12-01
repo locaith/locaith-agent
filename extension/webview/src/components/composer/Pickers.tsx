@@ -244,6 +244,8 @@ export function ModePicker({ view, open, onToggle, onClose }: { view: ViewState;
   const { t, platform } = useApp();
   // Nhãn riêng cho trình duyệt: "chỉnh sửa/chạy lệnh" đổi thành "thao tác trên trang".
   const mk = (m: PermissionMode, desc = false) => `mode.${m}${platform === 'browser' ? '.browser' : ''}${desc ? '.desc' : ''}` as I18nKey;
+  // 0.7.22: nhãn NGẮN luôn hiện cạnh biểu tượng trên nút (tên đầy đủ + mô tả vẫn ở tooltip và menu)
+  const shortOf = (m: PermissionMode) => `mode.short.${m}${platform === 'browser' ? '.browser' : ''}` as I18nKey;
   const rootRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   useDismiss(rootRef, open, onClose);
@@ -278,7 +280,7 @@ export function ModePicker({ view, open, onToggle, onClose }: { view: ViewState;
         onClick={onToggle}
       >
         <Icon name={MODE_ICON[view.mode]} size={15} />
-        <span class="picker-text picker-label-opt picker-text-quiet">{t(mk(view.mode))}</span>
+        <span class="picker-text picker-mode-label">{t(shortOf(view.mode))}</span>
         <Icon name="chevron-down" size={13} class="picker-caret picker-caret-opt" />
       </button>
       {open && (

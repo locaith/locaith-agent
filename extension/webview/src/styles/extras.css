@@ -62,12 +62,17 @@
 }
 
 /* ── Gọn thanh dưới ô nhập ── */
-/* Chế độ quyền: luôn chỉ biểu tượng (nhãn đầy đủ nằm trong tooltip + menu). Nhãn dài «Bỏ qua mọi xác nhận» không còn chiếm chỗ. */
+/* Chế độ quyền: biểu tượng + NHÃN NGẮN («Hỏi trước», «Tự sửa», «Kế hoạch», «Toàn quyền»), chữ nhỏ — 0.7.22, trước chỉ có biểu tượng và người dùng không
+   biết nút là gì. Tên đầy đủ + mô tả vẫn ở tooltip và menu. */
 .picker .picker-text-quiet {
   display: none;
 }
 .picker-btn:has(.picker-text-quiet) {
   padding-inline: 7px;
+}
+.picker .picker-btn .picker-mode-label {
+  font-size: 0.92em;
+  max-width: 8.5em;
 }
 @container app (max-width: 470px) {
   .picker-text {
@@ -75,6 +80,10 @@
   }
   .picker-caret {
     display: none;
+  }
+  /* thanh hẹp vẫn giữ nhãn ngắn của chế độ quyền (chỉ ẩn nhãn các bộ chọn khác) */
+  .picker .picker-btn .picker-mode-label {
+    display: inline-block;
   }
 }
 /* ── Chip agent đang chạy ── */

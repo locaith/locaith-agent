@@ -217,7 +217,7 @@ Nhiều máy chủ OpenAI-compatible không có `/models`: khai `models` để d
 | MCP | `.mcp.json`, `~/.locaith/mcp.json`, `mcpServers`, `--mcp-config`; `/mcp` |
 | Kỹ năng, agent, plugin, lệnh tuỳ chỉnh | `/skills`, `/agents`, `/plugins`, `.locaith/commands` |
 | Kiểm tra độc lập | agent «reviewer mù» chạy trước khi báo xong khi lượt có sửa tệp; `/verify`; `agent.verify` = `off` · `auto` · `always` |
-| Nén ngữ cảnh | tự động ở 80% cửa sổ (`agent.compactAtPercent`); cửa sổ > 400k (Locaith-v5, Gemini 1M…) bị trần 400k token (0.4.9; trước đó 300k) và khi chạm trần thì kết quả công cụ cũ được lược xuống ~93% trần chứ không sát trần — đỡ phá bộ nhớ đệm prompt mỗi lượt; `/compact [giữ gì]`, `/context` |
+| Nén ngữ cảnh | tự động ở 80% cửa sổ (`agent.compactAtPercent`); cửa sổ > 400k (Locaith-v5, Gemini 1M…) bị trần 400k token (0.4.9; trước đó 300k) và khi chạm trần thì kết quả công cụ cũ được lược xuống ~78% trần (0.7.22; trước đó ~93%) chứ không sát trần — mỗi đợt giải phóng nhiều, ít đợt, đỡ phá bộ nhớ đệm prompt; `/compact [giữ gì]`, `/context` |
 | Ký ức và chỉ dẫn | `LOCAITH.md` / `AGENTS.md` / `CLAUDE.md` ở gốc dự án và `~/.locaith/LOCAITH.md`; `/init`, `/memory`; ký ức bền `.locaith/memory/MEMORY.md` |
 | Phiên | `~/.locaith/sessions` (đọc được phiên của CLI 0.3.x); `-c`, `-r` (hộp chọn / số / từ khoá / mã), `/resume`, `/sessions`, `/fork`, `/export` — xem «Mở lại một phiên đã lưu» |
 | Ảnh | `@ảnh.png`, `Alt+V` / `/paste` (ảnh trong clipboard), dán hoặc kéo-thả đường dẫn ảnh vào terminal. Có thể gửi ảnh không kèm chữ (Enter). Trên Windows, ảnh lớn được thu nhỏ trước khi gửi (cạnh dài ≤ 2000 px, ≤ 3,5 MB) vì các hãng từ chối ảnh > 5 MB |

@@ -12,7 +12,7 @@ import type { CompactInfo } from '../../shared/protocol';
 import type { ChatMessage, ContentBlock, LLMProvider } from '../types';
 import { sliceSafe } from '../textSafe';
 import { assembleSummary, extractFacts, narrativePrompt, requestBudgetChars } from './compactSummary';
-import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, type CompactTuning } from './compactTuning';
+import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, KEEP_TAIL_MIN_MESSAGES, KEEP_TAIL_RATIO, type CompactTuning } from './compactTuning';
 import { estimateMessagesTokens } from './tokens';
 import { clearOldToolResults } from './toolResultClearing';
 import { t, type Lang } from './strings';
@@ -256,6 +256,25 @@ export function cutIndexKeepingRecent(messages: readonly ChatMessage[], keep: nu
   return 0;
 }
 
+/**
+ * (0.7.22) Số tin cuối giữ nguyên văn khi tóm tắt, theo NGÂN SÁCH token: đếm ngược từ tin cuối, dừng khi thêm tin kế sẽ vượt `budgetTokens`;
+ * luôn giữ ít nhất `minKeep` tin (nếu có) và không quá `maxKeep`. Trước đó giữ cứng 20 tin — 20 tin cuối nặng thì tóm tắt xong vẫn sát ngưỡng, vài lượt
+ * sau lại nén, mỗi lần chỉ giải phóng một ít («lắt nhắt»).
+ */
+export function keepWithinBudget(messages: readonly ChatMessage[], maxKeep: number, budgetTokens: number, minKeep = KEEP_TAIL_MIN_MESSAGES): number {
+  const cap = Math.max(0, Math.min(maxKeep, messages.length));
+  const floor = Math.min(cap, Math.max(0, minKeep));
+  let used = 0;
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0 && n < cap; i--) {
+    const cost = estimateMessagesTokens([messages[i]]);
+    if (n >= floor && used + cost > budgetTokens) break;
+    used += cost;
+    n++;
+  }
+  return Math.max(floor, n);
+}
+
 export interface SummarizeResult {
   /** Số tin nhắn đã thay thế (0 = không làm được). */
   removed: number;
@@ -401,7 +420,9 @@ export async function compactIfNeeded(
   if (!o.force && afterClear < threshold) return done(0);
   // Nén do người dùng gọi hoặc do tràn: vẫn giữ `keepRecentMessages` nhưng không quá nửa hội thoại, để /compact luôn làm được gì đó.
   const keep = o.keepRecentMessages ?? tuning.keepRecentMessages;
-  const keepRecentMessages = o.force ? Math.min(keep, Math.max(2, Math.floor(session.messages.length / 2))) : keep;
+  const keepCount = o.force ? Math.min(keep, Math.max(2, Math.floor(session.messages.length / 2))) : keep;
+  // 0.7.22: phần đuôi giữ nguyên văn không quá ~30% ngưỡng nén (ít nhất 4 tin) — một lần nén giải phóng nhiều, không phải vài lượt lại nén một ít
+  const keepRecentMessages = keepWithinBudget(session.messages, keepCount, Math.floor(threshold * KEEP_TAIL_RATIO), Math.min(KEEP_TAIL_MIN_MESSAGES, keepCount));
   // Chưa có mốc cắt hợp lệ (lần chạy còn ngắn) → đừng bật dòng "Đang nén" rồi không làm gì.
   if (o.keepRecentUserTurns === undefined && cutIndexKeepingRecent(session.messages, keepRecentMessages) <= 1) return done(0);
   await o.onStart?.(); // (lane:hooks) onStart có thể bất đồng bộ (hook PreCompact)

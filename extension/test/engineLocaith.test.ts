@@ -158,7 +158,7 @@ describe('engine — lời của cổng hiện nguyên văn; token tài khoản 
       { e: err('Hết token miễn phí. Mua gói tại ' + URL, 402, { state: 'free_exhausted', plan: 'free', scope: 'credit', canUpgrade: true, upgradeUrl: URL }), label: 'Mua gói', en: 'Buy a plan', link: true },
       { e: err('Hết hạn mức 5 giờ của gói Plus.', 429, { state: 'limit_session', plan: 'plus', scope: 'session', resetsInS: 7800, canUpgrade: true, upgradeUrl: URL }), label: 'Nâng cấp', en: 'Upgrade', link: true },
       { e: err('Hết hạn mức tuần của gói Pro.', 429, { state: 'limit_week', plan: 'pro', scope: 'week', resetsInS: 190_000, canUpgrade: true, upgradeUrl: URL }), label: 'Nâng cấp', en: 'Upgrade', link: true },
-      { e: err('Hết hạn mức tuần của gói Ultra.', 429, { state: 'limit_week', plan: 'ultra', scope: 'week', resetsInS: 3600, canUpgrade: false, upgradeUrl: URL }), label: '', en: '', link: false },
+      { e: err('Hết hạn mức tuần của gói Pro.', 429, { state: 'limit_week', plan: 'pro', scope: 'week', resetsInS: 3600, canUpgrade: false, upgradeUrl: URL }), label: '', en: '', link: false },
     ];
     for (const c of cases) {
       let hits = 0;

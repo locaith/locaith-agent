@@ -39,23 +39,23 @@ function sessionUpTo(realTokens: number) {
 describe('autoClearTarget', () => {
   const base = { contextWindow: WINDOW, compactAt: 0.8, threshold: AUTO_CAP_TOKENS, estimated: 400_000, before: 400_000, force: false };
 
-  it('trần 400k + hệ số 0,93', () => {
+  it('trần 400k + hệ số 0,78 (0.7.22; trước đó 0,93 — mỗi đợt giải phóng quá ít, lắt nhắt)', () => {
     expect(AUTO_CAP_TOKENS).toBe(400_000);
-    expect(CLEAR_TO_RATIO).toBe(0.93);
+    expect(CLEAR_TO_RATIO).toBe(0.78);
   });
 
-  it('ngưỡng bị trần chặn: đích = ngưỡng × 0,93 (cùng thước khi chưa có số thật)', () => {
-    expect(autoClearTarget(base)).toBe(372_000);
+  it('ngưỡng bị trần chặn: đích = ngưỡng × 0,78 (cùng thước khi chưa có số thật)', () => {
+    expect(autoClearTarget(base)).toBe(312_000);
   });
 
   it('quy về thước ƯỚC LƯỢNG: token thật lớn hơn ước lượng 13% → đích ước lượng nhỏ đi tương ứng', () => {
     const t = autoClearTarget({ ...base, estimated: 400_000, before: 452_000 })!;
-    expect(t).toBe(Math.floor(372_000 * (400_000 / 452_000)));
-    expect(t * REAL_PER_EST).toBeLessThan(372_000 * 1.001);
+    expect(t).toBe(Math.floor(312_000 * (400_000 / 452_000)));
+    expect(t * REAL_PER_EST).toBeLessThan(312_000 * 1.001);
   });
 
-  it('số thật nhỏ hơn ước lượng (hiếm) thì không nâng đích quá 0,93 × ngưỡng', () => {
-    expect(autoClearTarget({ ...base, estimated: 400_000, before: 300_000 })).toBe(372_000);
+  it('số thật nhỏ hơn ước lượng (hiếm) thì không nâng đích quá 0,78 × ngưỡng', () => {
+    expect(autoClearTarget({ ...base, estimated: 400_000, before: 300_000 })).toBe(312_000);
   });
 
   it('force (/compact, tràn ngữ cảnh) → để đích theo phần trăm cửa sổ như cũ', () => {
@@ -68,7 +68,7 @@ describe('autoClearTarget', () => {
   });
 
   it('compactAtTokens đặt tay thấp hơn phần trăm cũng là «bị trần chặn»', () => {
-    expect(autoClearTarget({ ...base, contextWindow: 200_000, threshold: effectiveCompactThreshold(200_000, 0.8, { ...DEFAULT_COMPACT_TUNING, compactAtTokens: 100_000 }), estimated: 100_000, before: 100_000 })).toBe(93_000);
+    expect(autoClearTarget({ ...base, contextWindow: 200_000, threshold: effectiveCompactThreshold(200_000, 0.8, { ...DEFAULT_COMPACT_TUNING, compactAtTokens: 100_000 }), estimated: 100_000, before: 100_000 })).toBe(78_000);
   });
 });
 
@@ -105,7 +105,7 @@ describe('compactIfNeeded: lược theo ĐỢT ở trần 400k, không lược m
     expect(s.historyEdited).toBe(false);
   });
 
-  it('chạm ngưỡng → lược xuống ~93% ngưỡng (chừa khoảng trống), không phải sát ngưỡng', async () => {
+  it('chạm ngưỡng → lược xuống ~78% ngưỡng (chừa khoảng trống lớn), không phải sát ngưỡng', async () => {
     const { s } = sessionUpTo(404_000);
     const r = await run(s);
     expect(r.pruned).toBeGreaterThan(0);
@@ -131,7 +131,8 @@ describe('compactIfNeeded: lược theo ĐỢT ở trần 400k, không lược m
       }
     }
     expect(events).toBeGreaterThan(0);
-    expect(events).toBeLessThanOrEqual(20);
+    // 0.7.22: mỗi đợt giải phóng ~88k (trước ~28k) → ít đợt hơn hẳn (≤ 1/15 số lượt)
+    expect(events).toBeLessThanOrEqual(8);
     expect(peak).toBeLessThan(AUTO_CAP_TOKENS + 8_000);
   });
 

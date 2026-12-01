@@ -4,7 +4,7 @@ From **0.6.0** the extension has a model family of its own, **AI Local**: **Loca
 account — **no API key** — and have a **1-million-token context window**. A new user with no API key starts on `Locaith-v5-flash`; if you already use another provider your
 choice is left alone.
 
-**Allowances, the way Anthropic meters Claude (from 17/11/2026).** A **paid plan** (Plus, Pro, Ultra — bought inside locaith.ai) has an allowance per **5-hour session** and per **week**:
+**Allowances, the way Anthropic meters Claude (from 17/11/2026).** A **paid plan** (Plus, Pro — bought inside locaith.ai) has an allowance per **5-hour session** and per **week**:
 a window starts with your first message after the previous one ended, and when either allowance is used up the model waits until THAT window renews (the weekly one first, because it is the longer
 wait). A **free account** has a small **one-time credit of free tokens** — enough for a couple of short requests — that never refills; after it, only a plan helps (or any other model with your
 own API key). Allowances follow the real use of the model (a long cached agent loop is cheap, one huge uncached prompt is not) and are shown as **percentages and renewal times, never as money**.
@@ -67,7 +67,7 @@ The service writes the message in Vietnamese; the extension shows it **verbatim*
 | Service code | What happens |
 | --- | --- |
 | `locaith_quota` (daily spend cap, or the service's own balance used up) | shown as is — “come back tomorrow” — the turn stops, **never retried** (the reset may be hours away). In *Failover* mode another provider you configured can take over |
-| `locaith_quota` with HTTP **429** and an `entitlement` block (`state: "limit_session"` or `"limit_week"`) — a **paid plan used up its 5-hour or weekly allowance** | the service's message is shown as is (plan, window, wait, moment, where to upgrade) with an **Upgrade** button; the turn stops, **never retried** (`Retry-After` is the time to the end of that window — up to days). Settings → *Locaith model* is refreshed at once. On Ultra there is no button. English shows the extension's own sentence built from the block |
+| `locaith_quota` with HTTP **429** and an `entitlement` block (`state: "limit_session"` or `"limit_week"`) — a **paid plan used up its 5-hour or weekly allowance** | the service's message is shown as is (plan, window, wait, moment, where to upgrade) with an **Upgrade** button; the turn stops, **never retried** (`Retry-After` is the time to the end of that window — up to days). Settings → *Locaith model* is refreshed at once. On Pro, the highest plan sold, there is no button. English shows the extension's own sentence built from the block |
 | `locaith_quota` with HTTP **402** and `state: "free_exhausted"` — a **free account used up its one-time free tokens** (or the service has no free credit and requires a plan) | message as is + a **Buy a plan** button; **never retried** and no wait time: it does not refill. The link is only honoured when it is `https` on a Locaith domain, otherwise the standard `https://locaith.ai/#upgrade` is used. Older extensions show the same message as text (clients ≤ 0.7.8 show a **Buy a plan** button on any 402) |
 | `locaith_rate_limited` | retried automatically **only if** the service says to wait ≤ 60 s; otherwise the message is shown and the turn stops |
 | `locaith_unavailable` (maintenance) | retried **once** after a few seconds, then the service's message |
