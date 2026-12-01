@@ -1,10 +1,14 @@
 # Locaith AI Agent for VS Code
 
-English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.22`.
+English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.23`.
 
 > This repository contains the **source code** of Locaith AI Agent — the VS Code extension, the Chrome / Edge edition and the `locaith-cli` terminal app — together with the prebuilt release packages and their checksums. The source is published under the [Functional Source License](LICENSE) (FSL-1.1-ALv2); see [License](#license).
 
-## What's new in 0.7.22
+## What's new in 0.7.23
+
+- **Share an artifact with a link on locaith.ai.** Every artifact card in the chat has a **Share link** button: after you confirm, the extension uploads exactly what the preview shows and copies a link like `https://locaith.ai/a/<code>` — anyone with it can open the artifact, no account needed. Click the button again to copy or open the link, update it to the latest version (same link) or stop sharing (the link stops working at once). It needs a Locaith account (Free is fine) and does not use the model allowance. On locaith.ai the artifact runs in a sandboxed frame with a strict policy of its own (no network, no forms, no access to locaith.ai). Details: `CHANGELOG.md`.
+
+### Also in 0.7.22
 
 - **The permission-mode button says what it is.** Next to its icon, the button in the prompt box now shows a short label — **Ask first**, **Auto-edit**, **Plan**, **Full access** (Vietnamese: Hỏi trước, Tự sửa, Kế hoạch, Toàn quyền) — also in a narrow sidebar, where the other pickers keep only their icon. The full name and description stay in the tooltip and the menu.
 - **The context is kept lean in fewer, bigger steps.** Each round of trimming old tool results now frees about twice as much (windows up to 400k) or three times as much (1M-token models), so the “trimmed … / freed … tokens” lines come far less often and long tasks run without small interruptions; a full summary now keeps at most ~30% of the threshold word for word, so one compaction frees most of the context.
@@ -96,9 +100,9 @@ Search for **Locaith AI Agent** in VS Code Extensions, or run:
 
 ## Install from the VSIX
 
-Download [`locaith-agent-0.7.22.vsix`](releases/locaith-agent-0.7.22.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
+Download [`locaith-agent-0.7.23.vsix`](releases/locaith-agent-0.7.23.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
 
-`code --install-extension releases/locaith-agent-0.7.22.vsix`
+`code --install-extension releases/locaith-agent-0.7.23.vsix`
 
 The package manifest declares VS Code engine `^1.90.0` and publisher `LocaithAI`. The Marketplace README is English-first; the package also includes a Vietnamese guide. The package is about 13 MB because it bundles 835 open-source skills.
 
@@ -116,9 +120,9 @@ The zip carries its own `LICENSE.txt` (Locaith Freeware License) and `THIRD_PART
 
 ## Package integrity
 
-SHA-256 of `locaith-agent-0.7.22.vsix`:
+SHA-256 of `locaith-agent-0.7.23.vsix`:
 
-`984F5A66D7C84AB6991CB18B4C801C168719248C64ADEF068F76004637E33DB1`
+`DDC21CFC944CFED3004EE497B432842A1C9DF41AB0E54500013E3C04131028C9`
 
 All release checksums are listed in `SHA256SUMS.txt`.
 
@@ -159,9 +163,9 @@ Third-party components keep their own licenses: open-source libraries and fonts 
 
 ## Tiếng Việt
 
-Repo này chứa **mã nguồn** của Locaith AI Agent (extension VS Code `LocaithAI.locaith-agent`, bản Chrome / Edge và ứng dụng terminal `locaith-cli`) cùng các gói phát hành đã biên dịch (VSIX phiên bản `0.7.22`). Mã nguồn công khai theo giấy phép FSL-1.1-ALv2 (xem mục Giấy phép bên dưới). Cách dựng và chạy kiểm thử: mục «Source code» ở trên; đóng góp: `CONTRIBUTING.md`; báo lỗ hổng bảo mật: `SECURITY.md`.
+Repo này chứa **mã nguồn** của Locaith AI Agent (extension VS Code `LocaithAI.locaith-agent`, bản Chrome / Edge và ứng dụng terminal `locaith-cli`) cùng các gói phát hành đã biên dịch (VSIX phiên bản `0.7.23`). Mã nguồn công khai theo giấy phép FSL-1.1-ALv2 (xem mục Giấy phép bên dưới). Cách dựng và chạy kiểm thử: mục «Source code» ở trên; đóng góp: `CONTRIBUTING.md`; báo lỗ hổng bảo mật: `SECURITY.md`.
 
-Cài từ Marketplace bằng cách tìm **Locaith AI Agent** trong Extensions. Hoặc cài từ VSIX: mở **Extensions** trong VS Code → **...** → **Install from VSIX...**, rồi chọn `locaith-agent-0.7.22.vsix`.
+Cài từ Marketplace bằng cách tìm **Locaith AI Agent** trong Extensions. Hoặc cài từ VSIX: mở **Extensions** trong VS Code → **...** → **Install from VSIX...**, rồi chọn `locaith-agent-0.7.23.vsix`.
 
 `code --install-extension LocaithAI.locaith-agent`
 

@@ -66,6 +66,12 @@ export function ArtifactCard({ block }: { block: ArtifactBlockT }) {
           <Button variant="secondary" small icon="download" onClick={() => post({ type: 'save_artifact', artifactId: block.artifactId })}>
             {t('artifact.save')}
           </Button>
+          {/* (0.7.23) link chia sẻ qua locaith.ai — bản VS Code (host xử lý `share_artifact`, cần tài khoản Locaith) */}
+          {platform !== 'browser' && (
+            <Button variant="secondary" small icon="link" onClick={() => post({ type: 'share_artifact', artifactId: block.artifactId })} title={t('artifact.shareHint')}>
+              {t('artifact.share')}
+            </Button>
+          )}
         </div>
       )}
     </div>

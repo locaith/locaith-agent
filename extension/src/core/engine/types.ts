@@ -230,6 +230,8 @@ export interface ArtifactRecord {
   createdAt: number;
   updatedAt: number;
   version: number;
+  /** (0.7.23) Link chia sẻ qua locaith.ai/a/<token> nếu đã tạo (xem host/artifactShare.ts). */
+  share?: { token: string; url: string; at: number; version: number };
 }
 
 export interface SessionState {

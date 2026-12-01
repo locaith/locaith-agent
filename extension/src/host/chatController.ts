@@ -1239,6 +1239,12 @@ export class ChatController implements vscode.Disposable {
         if (rec) await this.d.artifacts.openInBrowser?.(rec);
         return;
       }
+      case 'share_artifact': {
+        // (0.7.23) link chia sẻ qua locaith.ai: tạo / sao chép / cập nhật / dừng — link lưu trong artifact của phiên
+        const rec = this.session.artifacts[m.artifactId];
+        if (rec) await this.d.artifacts.share?.(rec, { lang: this.lang === 'en' ? 'en' : 'vi', onChanged: () => this.scheduleSave() });
+        return;
+      }
       case 'search_files':
         this.post({ type: 'files', reqId: m.reqId, items: await this.d.files.search(String(m.query ?? '')) });
         return;

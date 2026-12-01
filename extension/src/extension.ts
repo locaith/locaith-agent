@@ -21,6 +21,7 @@ import { ModelPool } from './core/orchestration/pool';
 import { builtinSkills } from './core/skills/builtin';
 import { SkillRegistry } from './core/skills/registry';
 import { ArtifactPanels } from './host/artifactPanel';
+import { ArtifactShareClient } from './host/artifactShare';
 import { ChatController, type ControllerDeps } from './host/chatController';
 import { ChatPanelManager, ChatViewProvider } from './host/chatView';
 import { registerCommands, skillDirectories } from './host/commands';
@@ -302,6 +303,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
     log: (level, msg) => logger.log(level, msg),
   });
   locaithBridge.attach({ get usable() { return account.usable; }, token: () => account.token(), userId: () => account.userId(), deviceId: () => account.deviceId(), refreshToken: (stale) => account.refreshToken(stale), expireToken: (t) => account.expireToken(t) }, locaithConsent); // (lane:gateway-client)
+  // (0.7.23) link chia sẻ artifact qua locaith.ai: cùng cổng + cùng token thiết bị với mô hình Locaith
+  artifacts.attachShare({
+    client: new ArtifactShareClient({ token: () => account.token(), baseUrl: () => config.baseUrls()[LOCAITH_PROVIDER_ID] ?? LOCAITH_GATEWAY_URL, headers: () => gatewayDiagnosticHeaders({ family: 'vscode', version, deviceId: account.deviceId() }) }),
+    signedIn: () => !!account.token(),
+    signIn: () => account.signIn(),
+  });
 
   // Remote hiện trong khung chat: ChatController dựng TRƯỚC RemoteService nên nhận cầu nối, gắn RemoteService vào ngay sau khi dựng.
   const remoteBridge = new RemoteBridge();

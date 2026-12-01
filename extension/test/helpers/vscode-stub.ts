@@ -48,9 +48,19 @@ export class Uri {
   static joinPath(base: Uri, ...parts: string[]) {
     return new Uri([base.fsPath, ...parts].join('/'));
   }
+  /** (0.7.23) đủ cho test chia sẻ link artifact (mở link bằng openExternal). */
+  static parse(s: string) {
+    return new Uri(s);
+  }
   toString() {
     return 'file://' + this.fsPath.replace(/\\/g, '/');
   }
 }
 export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 };
-export default { workspace, window, Uri, ConfigurationTarget };
+/** (0.7.23) bộ nhớ tạm + mở link ngoài — test chia sẻ link artifact thay hàm khi cần. */
+export const env = {
+  clipboard: { writeText: async (_text: string): Promise<void> => undefined },
+  openExternal: async (_uri: unknown): Promise<boolean> => true,
+};
+export const ProgressLocation = { SourceControl: 1, Window: 10, Notification: 15 };
+export default { workspace, window, Uri, ConfigurationTarget, env, ProgressLocation };

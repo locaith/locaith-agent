@@ -469,6 +469,9 @@ const vi = {
   'artifact.previewVscode': 'Xem trước trong VS Code',
   'artifact.previewVscodeHint': 'Mở khung xem trước ở tab bên cạnh trong VS Code',
   'artifact.save': 'Lưu',
+  // 0.7.23: link chia sẻ qua locaith.ai
+  'artifact.share': 'Chia sẻ link',
+  'artifact.shareHint': 'Tạo link xem trên locaith.ai — ai có link đều mở được, dừng chia sẻ lúc nào cũng được',
   'artifact.type.html': 'Trang HTML',
   'artifact.type.svg': 'Hình SVG',
   'artifact.type.markdown': 'Tài liệu Markdown',
@@ -1646,6 +1649,8 @@ const en: Record<I18nKey, string> = {
   'artifact.previewVscode': 'Preview in VS Code',
   'artifact.previewVscodeHint': 'Open the preview in a VS Code side tab',
   'artifact.save': 'Save',
+  'artifact.share': 'Share link',
+  'artifact.shareHint': 'Create a link anyone can open on locaith.ai — you can stop sharing at any time',
   'artifact.type.html': 'HTML page',
   'artifact.type.svg': 'SVG image',
   'artifact.type.markdown': 'Markdown document',

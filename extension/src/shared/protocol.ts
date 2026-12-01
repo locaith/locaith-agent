@@ -1210,6 +1210,8 @@ export type WebviewMessage =
   | { type: 'save_artifact'; artifactId: string }
   /** Mở artifact (HTML/SVG/Markdown) trong TRÌNH DUYỆT mặc định thay vì tab xem trước của VS Code. */
   | { type: 'open_artifact_browser'; artifactId: string }
+  /** (0.7.23) Tạo / quản lý link chia sẻ artifact qua locaith.ai (bản VS Code). */
+  | { type: 'share_artifact'; artifactId: string }
   | { type: 'search_files'; reqId: number; query: string }
   /** Đọc một tệp tải lên (PDF/Word/Excel/HTML/CSV/TXT) thành chữ; `data` là base64 không tiền tố. Trả lời bằng `document_parsed`. */
   | { type: 'parse_document'; reqId: number; name: string; data: string }
