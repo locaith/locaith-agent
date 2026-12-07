@@ -1061,6 +1061,9 @@ async function testUsageStrip(api) {
   // BẮT BUỘC trước khi tìm frame: webview chỉ tồn tại khi panel đã được focus (các ca khác trong tệp cũng làm vậy).
   await vscode.commands.executeCommand('locaithAgent.chatView.focus');
   await sb.showScreen('chat');
+  // (0.7.25) Dải hạn mức tài khoản CHỈ đi với model Locaith (model khác hiện token + chi phí của chính nó). Ca này kiểm dải hạn mức nên phải đứng
+  // ở model Locaith trước — trước đây dải hiện cho mọi model nên ca chạy được mà không cần chọn, và chính điều đó là lỗi đã sửa.
+  await sb.setModel('locaith', 'locaith-v5-flash');
   await sleep(800);
   const usage = {
     plan: 'plus',
@@ -1129,6 +1132,45 @@ async function testUsageStrip(api) {
     );
     await sleep(300);
     await shot('xx-usage-strip-limit');
+
+    // (0.7.25) ĐỔI MODEL → dải đổi theo. Locaith = hạn mức tài khoản (5 giờ / tuần); model khác = token + chi phí ước tính của chính model đó.
+    // Trước đây dải hạn mức Locaith hiện mãi dù người dùng đã đổi sang Claude / GPT / Gemini.
+    // Đọc dải sau khi webview ĐÃ vẽ xong: đổi model làm Preact dựng lại phần tử, nên có lúc phần tử có mà chữ chưa có.
+    // Vì vậy mỗi vòng vừa đẩy lại số hạn mức (host thật đang "chưa đăng nhập" nên tự nó không gửi) vừa đọc, chờ tới khi ĐIỀU KIỆN VỀ CHỮ đúng.
+    const readStrip = () =>
+      frame.evaluate(() => {
+        const a = document.querySelector('[data-testid="usage-inline"]');
+        const b = document.querySelector('[data-testid="usage-model"]');
+        const clean = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : null);
+        return { inline: clean(a), model: clean(b) };
+      });
+    const waitStrip = async (pred, msg) => {
+      const t0 = Date.now();
+      let last = null;
+      while (Date.now() - t0 < 15000) {
+        pushUsage({ usage });
+        last = await readStrip();
+        if (pred(last)) return last;
+        await sleep(250);
+      }
+      throw new Error(`${msg} — lần đọc cuối: ${JSON.stringify(last)}`);
+    };
+
+    // 1) đang ở model Locaith → dải HẠN MỨC (có 42%), không có dải theo model
+    await sb.setModel('locaith', 'locaith-v5-flash');
+    const s1 = await waitStrip((s) => !!s.inline && /42%/.test(s.inline) && s.model === null, 'Model Locaith phải hiện dải hạn mức tài khoản (có 42%) và KHÔNG hiện dải theo model');
+    assert.match(s1.inline, /Plus/, `Dải hạn mức phải có tên gói: «${s1.inline}»`);
+
+    // 2) đổi sang model khác → dải hạn mức BIẾN MẤT, dải theo model xuất hiện (chưa dùng lần nào → «chưa dùng»)
+    await sb.setModel('demo', 'demo-1');
+    const s2 = await waitStrip((s) => !!s.model && s.inline === null, 'Đổi sang model khác: dải hạn mức Locaith phải biến mất và dải theo model phải hiện');
+    assert.doesNotMatch(s2.model, /42%|85%|Plus/, `Dải của model khác không được mang số của tài khoản Locaith: ${s2.model}`);
+    assert.match(s2.model, /demo|chưa|not used|không có số liệu|no per-model/i, `Dải theo model phải nói về model đang chọn: ${s2.model}`);
+    await shot('xx-usage-strip-other-model');
+
+    // 3) đổi về Locaith → dải hạn mức quay lại
+    await sb.setModel('locaith', 'locaith-v5-flash');
+    await waitStrip((s) => !!s.inline && /42%/.test(s.inline) && s.model === null, 'Đổi về Locaith: dải hạn mức phải quay lại');
   } finally {
     browser.disconnect();
   }

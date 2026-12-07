@@ -319,17 +319,10 @@
   gap: 0;
 }
 
-/* Trạng thái của cả việc: có lỗi thì CẢ dòng đổi màu đỏ (trước đây chỉ chữ "Error" xám lẫn vào meta). */
-.task-group.has-fail {
-  border-left-color: var(--danger);
-}
-.task-group.has-fail .tool-label {
-  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
-}
-.task-group.has-fail .tool-meta-text {
-  color: var(--danger);
-  font-weight: 600;
-}
+/* Việc có lệnh lỗi: CHỈ đúng dấu hiệu lỗi được đỏ — chấm trạng thái ở đầu nhóm và con số «N lỗi» (`.cc-fail`, màu ở timeline-cc.css), cùng dòng lệnh lỗi
+   bên trong. TUYỆT ĐỐI không dùng quy tắc hậu duệ kiểu `.task-group.has-fail .tool-label|.tool-meta-text { color: danger }`: bản cũ làm vậy nên
+   MỘT lệnh lỗi kéo MỌI chữ phụ của các lệnh thành công trong cùng khối («412 dòng», «900 ms»…) sang đỏ theo (người dùng báo 07/12/2026).
+   Chốt chặn: `webview/dev/shoot.mjs` cảnh `cc-mixed-fail-*` đo màu tính toán của mọi phần tử và chỉ cho đỏ theo danh sách phần tử cụ thể. */
 
 /* Swarm: nhãn luôn hiện (đây là công tắc có trạng thái, không phải ô chọn), và trạng thái BẬT nhìn ra ngay. */
 .swarm-toggle .picker-text {

@@ -36,7 +36,7 @@ const H = {
 export const SUMMARY_HEADINGS = H;
 
 const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'fetch_url', 'web_search', 'page_read', 'page_find', 'page_snapshot', 'search_files', 'find_files']);
-const EDIT_TOOLS = new Set(['edit_file', 'write_file', 'multi_edit', 'apply_patch', 'create_artifact', 'update_artifact', 'notebook_edit']);
+const EDIT_TOOLS = new Set(['edit_file', 'write_file', 'multi_edit', 'apply_patch', 'create_artifact', 'update_artifact', 'notebook_edit', 'write_docx_nd30']);
 const RUN_TOOLS = new Set(['run_command']);
 
 const REQUEST_CHARS = 3000;

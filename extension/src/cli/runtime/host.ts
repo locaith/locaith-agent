@@ -88,6 +88,25 @@ export class CliToolHost extends NodeToolHost {
     }
   }
 
+  /** Ghi tệp nhị phân (Word .docx…): báo cho người nghe theo quy ước «nội dung có byte NUL = nhị phân» của kho checkpoint (xem VscodeHost.writeBytes). */
+  override async writeBytes(abs: string, bytes: Uint8Array): Promise<void> {
+    if (this.writeListeners.size === 0) return super.writeBytes(abs, bytes);
+    let before: FileWriteSnapshot;
+    try {
+      before = (await this.stat(abs)) ? { skipped: 'binary' } : null;
+    } catch {
+      before = { skipped: 'unreadable' };
+    }
+    await super.writeBytes(abs, bytes);
+    for (const fn of [...this.writeListeners]) {
+      try {
+        fn(abs, before, '\u0000');
+      } catch (err) {
+        this.o.log('warn', `Người nghe ghi tệp lỗi: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   override setting<T>(key: string, fallback: T): T {
     return this.o.settings.get<T>(key, fallback);
   }

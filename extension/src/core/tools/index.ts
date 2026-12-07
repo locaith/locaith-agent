@@ -6,6 +6,7 @@ import { ToolRegistry } from '../engine/toolRegistry';
 import type { ToolHost } from '../engine/types';
 import { showBeforeAfterTool } from './beforeAfter';
 import { createArtifactTool, listArtifactTypesTool, updateArtifactTool } from './artifact';
+import { checkDocxNd30Tool, writeDocxNd30Tool } from './docx';
 import { getDiagnosticsTool } from './diagnostics'; // (lane:ide-context)
 import { editFileTool, globTool, grepTool, listDirTool, readFileTool, writeFileTool } from './fs';
 import { createSkillTools, exitPlanModeTool, offerOptionsTool, rememberTool, scratchpadTool, todoWriteTool, type MarketSearch } from './meta';
@@ -56,10 +57,14 @@ export function createToolRegistry(opts: ToolRegistryOptions): ToolRegistry {
   r.register(listArtifactTypesTool).register(createArtifactTool).register(updateArtifactTool);
   // (lane:customer-bugs) Công cụ ẩn: chỉ mở khi kỹ năng `ui-truoc-sau` được nạp.
   r.register(showBeforeAfterTool);
+  // Công cụ ẩn: chỉ mở khi kỹ năng `soan-thao-van-ban-nd30` được nạp (mọi nhà cung cấp, không riêng Locaith). Ghi tệp .docx cần host có `writeBytes`
+  // (VS Code, CLI); bản trình duyệt không có hệ tệp nên `validate` báo lỗi rõ ràng nếu bị gọi.
+  r.register(writeDocxNd30Tool).register(checkDocxNd30Tool);
   return r;
 }
 
 export * from './artifact';
+export * from './docx';
 export * from './diagnostics'; // (lane:ide-context)
 export * from './beforeAfter';
 export * from './fs';

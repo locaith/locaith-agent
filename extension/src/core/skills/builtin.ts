@@ -11,8 +11,11 @@ import dataAnalysis from '../../../skills/data-analysis/SKILL.md';
 import locaithBrand from '../../../skills/locaith-brand/SKILL.md';
 import multiAgent from '../../../skills/multi-agent/SKILL.md';
 import chromeBridge from '../../../skills/chrome-bridge/SKILL.md';
-// Kỹ năng của riêng họ mô hình Locaith (frontmatter `providers: [locaith]`): chỉ hiện với Locaith-v5-flash / Locaith-v5-SI.
+// Soạn văn bản hành chính Nghị định 30: dùng được với MỌI model (không gắn `providers`) và mở khoá hai công cụ Word (write_docx_nd30, check_docx_nd30).
+// Trước đây gắn `providers: [locaith]` nên Claude / ChatGPT / Gemini KHÔNG thấy kỹ năng này, tự soạn theo trí nhớ và hay quên hoặc vẽ sai đường kẻ, gạch chân.
+// Họ Locaith vẫn được nhắc mặc định (prompts/locaith.addendum.md); các model khác được nhắc ở hiến pháp (prompts/constitution.md, điều 4).
 import soanThaoNd30 from '../../../skills/soan-thao-van-ban-nd30/SKILL.md';
+// Kỹ năng của riêng họ mô hình Locaith (frontmatter `providers: [locaith]`): chỉ hiện với Locaith-v5-flash / Locaith-v5-SI.
 import ghiNhoMemory from '../../../skills/ghi-nho-memory/SKILL.md';
 // Sổ tay làm video của Locaith: dùng được với MỌI model (không gắn `providers`), và được nhắc mặc định cho họ Locaith (prompts/locaith.addendum.md).
 import quyTrinhVideo from '../../../skills/quy-trinh-video-locaith/SKILL.md';

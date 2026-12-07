@@ -115,6 +115,91 @@ async function assertNoPlanButton(p) {
 }
 
 /**
+ * (0.7.24) Góp ý 👍/👎 như Claude (bản trình duyệt): câu đã chấm 👍 hiện nút tô đặc và luôn hiện; câu cuối luôn hiện hai nút; chạm 👎 gửi NGAY
+ * đúng một message_feedback (id + down) rồi mở ô góp ý có 5 lý do, nút Gửi mờ tới khi có lý do hoặc chữ; chọn lý do + gõ chữ → Gửi bấm được,
+ * không tràn ngang. `submit`: bấm Gửi → đúng một message_feedback_detail (lý do + chữ) và hiện lời cảm ơn.
+ */
+async function assertFeedback(p, submit = false) {
+  const r = await p.evaluate(() => {
+    const feet = [...document.querySelectorAll('.turn-footer')];
+    const op = (el) => (el ? Number(getComputedStyle(el).opacity) : -1);
+    const last = feet[feet.length - 1];
+    return {
+      feet: feet.length,
+      firstOn: feet[0] ? [...feet[0].querySelectorAll('.fb-thumb.is-on')].map((b) => b.dataset.testid) : [],
+      firstUp: op(feet[0] && feet[0].querySelector('[data-testid="feedback-up"]')),
+      firstFilled: feet[0] ? getComputedStyle(feet[0].querySelector('[data-testid="feedback-up"] path')).fill : '',
+      lastIsLast: !!last && last.classList.contains('is-last'),
+      lastThumbs: last ? [...last.querySelectorAll('.fb-thumb')].map((b) => op(b)) : [],
+    };
+  });
+  if (r.feet !== 2) throw new Error(`cần 2 dòng chân câu trả lời, thấy ${r.feet}`);
+  if (JSON.stringify(r.firstOn) !== '["feedback-up"]') throw new Error(`câu đầu phải hiện 👍 đã chọn: ${JSON.stringify(r.firstOn)}`);
+  if (r.firstUp !== 1) throw new Error(`👍 đã chọn phải luôn hiện (opacity ${r.firstUp})`);
+  if (!r.firstFilled || r.firstFilled === 'none') throw new Error(`👍 đã chọn phải tô đặc (fill ${r.firstFilled})`);
+  if (!r.lastIsLast || r.lastThumbs.length !== 2 || r.lastThumbs.some((o) => o !== 1)) throw new Error(`câu cuối phải luôn hiện 👍 và 👎: ${JSON.stringify(r)}`);
+
+  await p.evaluate(() => (window.__ND_LOG__ = []));
+  await p.click('.turn-footer.is-last [data-testid="feedback-down"]');
+  await wait(150);
+  const f = await p.evaluate(() => {
+    const form = document.querySelector('[data-testid="feedback-form"]');
+    return {
+      sent: (window.__ND_LOG__ || []).filter((m) => m.type === 'message_feedback'),
+      chips: form ? [...form.querySelectorAll('.fb-chip')].map((b) => b.textContent.trim()) : [],
+      input: !!(form && form.querySelector('.fb-input')),
+      disabled: !!(form && form.querySelector('button[type="submit"]') && form.querySelector('button[type="submit"]').disabled),
+    };
+  });
+  if (f.sent.length !== 1 || f.sent[0].id !== 'a_f2' || f.sent[0].thumb !== 'down') throw new Error(`chạm 👎 phải gửi đúng một message_feedback {a_f2, down}: ${JSON.stringify(f.sent)}`);
+  if (f.chips.length !== 5 || !f.input) throw new Error(`ô góp ý sau 👎 phải có 5 lý do và ô chữ: ${JSON.stringify(f)}`);
+  if (!f.disabled) throw new Error('chưa chọn lý do, chưa gõ gì thì nút Gửi phải mờ');
+
+  const chips = await p.$$('[data-testid="feedback-form"] .fb-chip');
+  await chips[0].click();
+  await p.type('[data-testid="feedback-form"] .fb-input', 'Giá gói sai');
+  await wait(120);
+  const g = await p.evaluate(() => {
+    const tl = document.querySelector('.timeline');
+    const btn = document.querySelector('[data-testid="feedback-form"] button[type="submit"]');
+    return {
+      on: document.querySelectorAll('[data-testid="feedback-form"] .fb-chip.is-on').length,
+      disabled: !btn || btn.disabled,
+      overflowX: tl ? tl.scrollWidth - tl.clientWidth : -1,
+      width: document.querySelector('.app').clientWidth,
+    };
+  });
+  if (g.on !== 1 || g.disabled) throw new Error(`chọn lý do + gõ chữ thì nút Gửi phải bấm được: ${JSON.stringify(g)}`);
+  if (g.overflowX > 1) throw new Error(`tràn ngang ${g.overflowX}px ở bề ngang ${g.width}px`);
+  if (!submit) return;
+
+  await p.click('[data-testid="feedback-form"] button[type="submit"]');
+  await wait(150);
+  const d = await p.evaluate(() => ({
+    detail: (window.__ND_LOG__ || []).filter((m) => m.type === 'message_feedback_detail'),
+    thanks: (document.querySelector('[data-testid="feedback-sent"]') || {}).textContent || '',
+  }));
+  if (d.detail.length !== 1 || d.detail[0].id !== 'a_f2' || d.detail[0].reason !== 'wrong' || d.detail[0].text !== 'Giá gói sai') throw new Error(`Gửi phải gửi đúng một message_feedback_detail: ${JSON.stringify(d.detail)}`);
+  if (!d.thanks) throw new Error('gửi xong phải hiện lời cảm ơn');
+}
+
+/** (0.7.24) Cài đặt bản trình duyệt: mục «Góp ý và đánh giá» có nút tới trang đánh giá trên Chrome Web Store, bấm gửi đúng một rating_rate. */
+async function assertSettingsFeedback(p) {
+  const has = await p.evaluate(() => {
+    const s = document.querySelector('[data-testid="settings-feedback"]');
+    if (s) s.scrollIntoView({ block: 'center' });
+    return s ? { title: s.querySelector('.set-title').textContent, btn: s.querySelector('.btn').textContent.trim() } : null;
+  });
+  if (!has) throw new Error('không thấy mục «Góp ý và đánh giá» trong Cài đặt của bản trình duyệt');
+  if (!/Chrome Web Store/.test(has.btn)) throw new Error(`nút phải nói tới Chrome Web Store: ${JSON.stringify(has)}`);
+  await p.evaluate(() => (window.__ND_LOG__ = []));
+  await p.click('[data-testid="settings-feedback"] .btn');
+  await wait(120);
+  const sent = await p.evaluate(() => (window.__ND_LOG__ || []).map((m) => m.type));
+  if (sent.filter((t) => t === 'rating_rate').length !== 1) throw new Error(`bấm phải gửi đúng một rating_rate: ${JSON.stringify(sent)}`);
+}
+
+/**
  * (0.7.9) Khối hạn mức trong thẻ «Mô hình Locaith» của Cài đặt: đúng số thanh, mỗi thanh có role=progressbar và giá trị, chữ cần có, màu thanh theo mức
  * (≥80 % cam, 100 % đỏ), nút nâng cấp / mua gói có hay không theo gói và bấm gửi ĐÚNG MỘT open_external; không có số tiền; không tràn ngang.
  */
@@ -297,6 +382,86 @@ async function assertCcCollapsed(p) {
   if (!r.browser && !/(Xếp hàng|Queue)/.test(r.placeholder)) throw new Error(`placeholder phải nói xếp hàng: ${r.placeholder}`);
   if (r.icons !== 0) throw new Error(`dòng thời gian gập không được có biểu tượng SVG ở cột chấm: ${r.icons}`);
   if (r.overflowX > 1) throw new Error(`tràn ngang ${r.overflowX}px ở bề ngang ${r.width}px`);
+}
+
+/**
+ * (0.7.25) «Khi bị 1 lỗi đỏ là tất cả màu đều bị đỏ» — lỗi người dùng báo. Mở HẾT các nhóm gập, duyệt MỌI phần tử trong dòng thời gian, tính màu thật
+ * (chữ, nền, viền, bóng) và liệt kê những cái đang ĐỎ. Cảnh `cc-mixed-fail` có đúng MỘT lệnh test lỗi + MỘT lần sửa tệp lỗi giữa 9 lệnh thành công,
+ * nên chỉ được đỏ: chấm/biểu tượng/tên/khung của đúng hai dòng lỗi đó, con số «N lỗi» trên dòng nhóm và chấm của nhóm có lỗi. Mọi thứ khác — tên lệnh, đường dẫn,
+ * mô tả, đầu ra, các dòng thành công, chữ «Output»/«IN»/«OUT» của lệnh thành công, các nhóm không có lỗi — phải giữ màu thường.
+ */
+/** Mở HẾT các nhóm gập (lặp vì mở nhóm ngoài mới lộ nhóm trong). */
+async function openAllCcGroups(p) {
+  for (let round = 0; round < 4; round++) {
+    const closed = await p.$$('.cc-head[aria-expanded="false"]');
+    if (!closed.length) break;
+    for (const b of closed) await b.click().catch(() => undefined);
+    await wait(200);
+  }
+}
+
+async function assertOnlyFailRed(p) {
+  await openAllCcGroups(p);
+  const r = await p.evaluate(() => {
+    const parse = (c) => {
+      const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?\)/.exec(c || '');
+      return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+    };
+    // «đỏ» = kênh đỏ vượt xa hai kênh còn lại; màu xám/trắng/xanh/vàng không tính. Bắt cả màu pha (color-mix) nghiêng về đỏ.
+    const isRed = (c) => {
+      const x = parse(c);
+      return !!x && x.a > 0.04 && x.r >= 120 && x.r - Math.max(x.g, x.b) >= 48;
+    };
+    const tl = document.querySelector('.timeline');
+    const describe = (e) => {
+      const cls = [...e.classList].slice(0, 4).join('.');
+      const txt = (e.childElementCount === 0 ? e.textContent : '').trim().slice(0, 28);
+      return `${e.tagName.toLowerCase()}${cls ? '.' + cls : ''}${txt ? ` «${txt}»` : ''}`;
+    };
+    const red = [];
+    for (const e of tl.querySelectorAll('*')) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      const why = [];
+      if (hasText && isRed(cs.color)) why.push('chữ');
+      if (isRed(cs.backgroundColor)) why.push('nền');
+      for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(cs[`border${side}Width`]) > 0 && cs[`border${side}Style`] !== 'none' && isRed(cs[`border${side}Color`])) why.push(`viền-${side.toLowerCase()}`);
+      if (cs.boxShadow !== 'none' && /rgba?\([^)]*\)/.test(cs.boxShadow) && isRed((/rgba?\([^)]*\)/.exec(cs.boxShadow) || [])[0])) why.push('bóng');
+      if (e instanceof SVGElement && isRed(cs.fill) && cs.fill !== 'none') why.push('fill');
+      if (e instanceof SVGElement && isRed(cs.stroke) && cs.stroke !== 'none') why.push('stroke');
+      if (!why.length) continue;
+      // DANH SÁCH CHO PHÉP ĐỎ — theo CHÍNH phần tử, không theo «tổ tiên có lớp lỗi» (cách cũ cho cả khối đỏ theo là đúng cái lỗi cần bắt):
+      //  1) bên trong ĐÚNG dòng công cụ lỗi (lá, không chứa dòng khác): chấm, tên lệnh, «Lỗi», đầu ra lỗi;
+      //  2) dấu hiệu lỗi ở ĐẦU NHÓM: chấm `.cc-dot.is-fail` và con số «N lỗi» (`.tool-state.tone-danger`, `.work-part.is-fail`, `.cc-fail`);
+      //  3) màu NGỮ NGHĨA của diff: dòng/số bị xoá (`−3`, dấu `−`) luôn đỏ vì là dòng đã xoá — không liên quan lỗi.
+      const failLeaf = e.closest('.cc-tool.state-error');
+      const failBit = e.matches('.cc-dot.is-fail, .tool-state.tone-danger, .work-part.is-fail, .cc-fail') || !!e.closest('.tool-state.tone-danger, .work-part.is-fail, .cc-fail');
+      const diffSemantic = !!e.closest('[class*="diff"]');
+      const group = e.closest('.cc-group, .task-group, .tool-group, .work-row, .run-group');
+      red.push({ el: describe(e), why: why.join('+'), allowed: !!failLeaf || failBit || diffSemantic, kind: failLeaf ? 'dòng lỗi' : failBit ? 'đầu nhóm' : diffSemantic ? 'diff' : '—', path: group ? describe(group) : '(ngoài nhóm)' });
+    }
+    const allRows = tl.querySelectorAll('.cc-tool').length;
+    const failLeaves = tl.querySelectorAll('.cc-tool.state-error').length;
+    const failGroups = tl.querySelectorAll('.has-fail').length;
+    const taskGroups = tl.querySelectorAll('.task-group').length;
+    return { red, allRows, failLeaves, failGroups, taskGroups };
+  });
+  // Cảnh phải thật sự có cả dòng thành công lẫn dòng lỗi lẫn nhóm có lỗi, nếu không phép thử vô nghĩa.
+  if (r.allRows < 12) throw new Error(`cảnh phải có ≥ 12 dòng công cụ để thử «một lỗi giữa nhiều thành công», thấy ${r.allRows}`);
+  if (r.failLeaves < 2) throw new Error(`cảnh phải có ≥ 2 dòng lỗi thật, thấy ${r.failLeaves}`);
+  if (r.failGroups < 1) throw new Error('cảnh phải có ít nhất một nhóm mang cờ has-fail (nơi lỗi từng lan màu), thấy 0');
+  if (r.taskGroups < 1) throw new Error('cảnh phải có khối «Việc» (task-group) — nơi lỗi đỏ từng lan ra toàn khối');
+  const stray = r.red.filter((x) => !x.allowed);
+  if (stray.length) {
+    const sample = stray.slice(0, 10).map((x) => `${x.el} [${x.why}] trong ${x.path}`).join('\n      ');
+    throw new Error(`${stray.length} phần tử bị ĐỎ dù không thuộc dòng lỗi (một lỗi không được kéo cả khối sang đỏ):\n      ${sample}`);
+  }
+  // Chiều ngược lại: dấu hiệu lỗi PHẢI còn đỏ (chấm nhóm, con số «N lỗi», dòng lỗi) — sửa quá tay làm mất cảnh báo cũng là lỗi.
+  const bits = r.red.filter((x) => x.kind === 'dòng lỗi').length;
+  const heads = r.red.filter((x) => x.kind === 'đầu nhóm').length;
+  if (bits === 0) throw new Error('dòng LỖI không hiện đỏ chút nào — dấu hiệu lỗi bị mất');
+  if (heads === 0) throw new Error('đầu nhóm có lỗi không còn chấm/«N lỗi» đỏ — dấu hiệu lỗi ở nhóm bị mất');
 }
 
 /**
@@ -864,6 +1029,16 @@ const SHOTS = [
   { name: '28-research-hclight-420', q: { scenario: 'research', theme: 'hclight', speed: '0' }, w: 420, h: 900 },
   { name: '29-icons', q: {}, w: 900, h: 700, page: 'icons.html' },
   // ── (lane:cc-timeline-ui) dòng thời gian gọn kiểu Claude Code: tái hiện ba ảnh mẫu ──
+  // (0.7.25) một lệnh lỗi giữa nhiều lệnh thành công: chỉ đúng dòng lỗi được đỏ (kiểm bằng màu tính toán thật của MỌI phần tử)
+  { name: 'cc-mixed-fail-view-closed-dark-420', q: { scenario: 'cc-mixed-fail', theme: 'dark' }, w: 420, h: 900, full: true },
+  { name: 'cc-mixed-fail-view-open-dark-420', q: { scenario: 'cc-mixed-fail', theme: 'dark' }, w: 420, h: 900, full: true, act: openAllCcGroups },
+  // đầu khối «Việc» (cuộn lên đầu khung): chấm + «N lỗi» đỏ, các dòng thành công bên dưới giữ màu thường
+  { name: 'cc-mixed-fail-view-taskhead-dark-420', q: { scenario: 'cc-mixed-fail', theme: 'dark' }, w: 420, h: 760, act: async (p) => { await openAllCcGroups(p); await p.evaluate(() => document.querySelector('.task-group')?.scrollIntoView({ block: 'start' })); await wait(200); } },
+  { name: 'cc-mixed-fail-view-taskhead-light-420', q: { scenario: 'cc-mixed-fail', theme: 'light' }, w: 420, h: 760, act: async (p) => { await openAllCcGroups(p); await p.evaluate(() => document.querySelector('.task-group')?.scrollIntoView({ block: 'start' })); await wait(200); } },
+  { name: 'cc-mixed-fail-dark-420', q: { scenario: 'cc-mixed-fail', theme: 'dark' }, w: 420, h: 900, full: true, act: assertOnlyFailRed },
+  { name: 'cc-mixed-fail-light-420', q: { scenario: 'cc-mixed-fail', theme: 'light' }, w: 420, h: 900, full: true, act: assertOnlyFailRed },
+  { name: 'cc-mixed-fail-hc-420', q: { scenario: 'cc-mixed-fail', theme: 'hc' }, w: 420, h: 900, full: true, act: assertOnlyFailRed },
+  { name: 'cc-mixed-fail-dark-300', q: { scenario: 'cc-mixed-fail', theme: 'dark' }, w: 300, h: 900, full: true, act: assertOnlyFailRed },
   { name: 'cc-1-collapsed-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: assertCcCollapsed },
   { name: 'cc-1-collapsed-light-420', q: { scenario: 'cc-timeline', theme: 'light', expand: '1' }, w: 420, h: 900, full: true },
   { name: 'cc-1-collapsed-hc-420', q: { scenario: 'cc-timeline', theme: 'hc', expand: '1' }, w: 420, h: 900, full: true },
@@ -952,10 +1127,10 @@ const SHOTS = [
   { name: 'flat-taskflow-expanded-dark-420', q: { scenario: 'taskflow', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true },
   { name: 'flat-taskflow-expanded-light-300', q: { scenario: 'taskflow', theme: 'light', expand: '1' }, w: 300, h: 900, full: true },
   { name: 'flat-thinking-dark-420', q: { scenario: 'thinking', theme: 'dark', expand: '1' }, w: 420, h: 700 },
-  { name: 'rating-ask-dark-420', q: { scenario: 'rating', theme: 'dark', platform: 'browser' }, w: 420, h: 520 },
-  { name: 'rating-thanks-dark-420', q: { scenario: 'rating-thanks', theme: 'dark', platform: 'browser' }, w: 420, h: 520 },
-  { name: 'rating-queued-light-420', q: { scenario: 'rating-queued', theme: 'light', platform: 'browser' }, w: 420, h: 520 },
-  { name: 'rating-thanks-low-dark-300', q: { scenario: 'rating-thanks-low', theme: 'dark', platform: 'browser' }, w: 300, h: 560 },
+  // (0.7.24) Góp ý 👍/👎 như Claude: ô góp ý 👎 đang mở (lý do + chữ), và sau khi Gửi (lời cảm ơn) ở khung hẹp.
+  { name: 'feedback-form-dark-420', q: { scenario: 'feedback', theme: 'dark', platform: 'browser' }, w: 420, h: 560, act: (p) => assertFeedback(p) },
+  { name: 'feedback-sent-light-300', q: { scenario: 'feedback', theme: 'light', platform: 'browser' }, w: 300, h: 600, act: (p) => assertFeedback(p, true) },
+  { name: 'settings-browser-feedback-dark-420', q: { scenario: 'settings-browser', theme: 'dark', platform: 'browser' }, w: 420, h: 900, act: assertSettingsFeedback },
   { name: 'before-after-narrow-dark-300', q: { scenario: 'before-after', theme: 'dark', expand: '1' }, w: 300, h: 900 },
   { name: 'before-after-light-720', q: { scenario: 'before-after', theme: 'light', expand: '1' }, w: 720, h: 600 },
   { name: 'parallel-narrow-dark-260', q: { scenario: 'parallel-narrow', theme: 'dark' }, w: 260, h: 900, act: assertParallel },

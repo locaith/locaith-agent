@@ -38,6 +38,8 @@ const KNOWN = new Set([
   'list_artifact_types',
   'exit_plan_mode',
   'show_before_after', // (lane:customer-bugs)
+  'write_docx_nd30',
+  'check_docx_nd30',
   // bản trình duyệt
   'tabs_list',
   'page_read',
@@ -89,6 +91,8 @@ const ICONS: Record<string, IconName> = {
   list_artifact_types: 'layout',
   exit_plan_mode: 'list-checks',
   show_before_after: 'image', // (lane:customer-bugs)
+  write_docx_nd30: 'file-plus',
+  check_docx_nd30: 'file-text',
   tabs_list: 'globe',
   page_read: 'eye',
   page_snapshot: 'layout',
@@ -146,7 +150,9 @@ export function describeTool(
     }
     case 'read_file':
     case 'edit_file':
-    case 'write_file': {
+    case 'write_file':
+    case 'write_docx_nd30':
+    case 'check_docx_nd30': {
       const p = str(a.path);
       target = basename(p) || p;
       detail = p || undefined;

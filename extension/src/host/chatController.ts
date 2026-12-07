@@ -9,6 +9,7 @@ import { attachPermissionsFeature, type PermissionsFeature } from './permissions
 import { handleCleanupMessage, type CleanupPort } from './cleanup'; // (lane:v072-fixes)
 import { handleSessionsUxMessage, registerSessionsSlash, type SessionsUxPort } from './sessionsUx'; // (lane:sessions-ux)
 import { buildMeter, findPricing } from '../shared/sessionMeter'; // (lane:sessions-ux)
+import { estimateCost } from '../shared/sessionMeterCalc';
 import { hookServiceFor } from './hooks/hostHooks'; // (lane:hooks)
 import { registerHooksSlash } from './hooks/slash'; // (lane:hooks)
 import { hooksSubAgentExtension } from './extensions/hooks'; // (lane:hooks)
@@ -22,6 +23,7 @@ import { loadProjectInstructions } from '../core/engine/instructions';
 import { resumeInstruction } from '../core/engine/resume';
 import { UsageCoalescer, dropExpiredWindows, msUntilNextReset, shouldRefresh, type UsageTrigger } from '../core/account/usageRefresh';
 import { planName, spanText } from '../shared/usageFormat';
+import { modelUsageInlineText } from '../shared/modelUsageFormat';
 import { MEMORY_DIR, MEMORY_INDEX, type MemoryScope, type MemorySnapshot } from '../core/engine/memory';
 import { t, type Lang } from '../core/engine/strings';
 import { Summarizer } from '../core/engine/summarizer';
@@ -526,6 +528,31 @@ export class ChatController implements vscode.Disposable {
       notice: (level, text) => this.emit({ t: 'notice', level, text }),
       toast: (level, text) => this.toast(level, text),
     };
+  }
+
+  /** Tên hiển thị của một model theo danh mục đang có (rơi về id khi danh mục chưa có hoặc model đã bị gỡ). */
+  private modelLabel(providerId: string, modelId: string): string {
+    const p = this.view?.providers.find((x) => x.id === providerId);
+    return p?.models.find((m) => m.id === modelId)?.label ?? modelId;
+  }
+
+  /** Bảng giá niêm yết của một model trong danh mục; undefined = danh mục không có giá (khi đó không hiện tiền). */
+  private pricingFor(providerId: string, modelId: string): ReturnType<typeof findPricing> {
+    return findPricing(this.view?.providers, providerId, modelId);
+  }
+
+  /** Từ ngữ của dải mức dùng theo model, đúng ngôn ngữ của cuộc trò chuyện (host không có bảng i18n của webview nên giữ bản nhỏ ở đây). */
+  private usageWord(key: 'usage.model.in' | 'usage.model.out' | 'usage.model.unused', vars?: Record<string, string | number>): string {
+    const vi = this.lang === 'vi';
+    const n = vars?.n ?? '';
+    switch (key) {
+      case 'usage.model.in':
+        return vi ? `${n} vào` : `${n} in`;
+      case 'usage.model.out':
+        return vi ? `${n} ra` : `${n} out`;
+      default:
+        return vi ? 'chưa dùng trong cuộc này' : 'not used in this chat yet';
+    }
   }
 
   /** Đồng hồ cho (transcript, phiên) chỉ định; mặc định là cuộc đang mở. Khi dựng view MỚI phải truyền transcript mới, vì this.view lúc đó còn là view cũ. */
@@ -2033,7 +2060,9 @@ export class ChatController implements vscode.Disposable {
     }
     await this.d.context.globalState.update('locaithAgent.lastModel', { provider, model });
     // Kỹ năng riêng của họ mô hình Locaith chỉ hiện khi đang dùng họ đó → làm mới danh sách cùng lúc.
-    this.patch({ provider, model, context: this.contextInfo(), skills: this.skillSummaries(), ...(this.d.locaith ? { locaith: this.locaithView() } : {}) });
+    // (0.7.25) `meter` PHẢI được dựng lại cùng lúc: dải mức dùng trong ô nhập đọc `meter.model` của ĐÚNG model đang chọn. Nếu bỏ sót, sau khi đổi
+    // Claude → GPT dải vẫn hiện số của Claude dưới nhãn của GPT — đúng kiểu sai mà việc «dải đổi theo model» sinh ra để chấm dứt.
+    this.patch({ provider, model, context: this.contextInfo(), skills: this.skillSummaries(), ...this.meterPatch(), ...(this.d.locaith ? { locaith: this.locaithView() } : {}) });
     this.d.onRunStateChanged();
     this.maybeAutoSetupBio();
     // Chọn mô hình Locaith: hỏi trước máy chủ xem tài khoản đã đồng ý ở máy khác chưa để khỏi hiện thẻ không cần thiết.
@@ -2442,30 +2471,74 @@ export class ChatController implements vscode.Disposable {
         await vscode.commands.executeCommand('locaithAgent.initProjectFile');
         return true;
       case 'usage': {
-        // Đọc MỚI rồi mới in: `await` là bắt buộc — trước đây hàm đọc là fire-and-forget nên số in ra là bản CŨ
-        // (và lần đầu còn báo "chưa có số liệu" trong khi lần đọc vẫn đang bay).
-        await this.requestUsage({ force: true, always: true, trigger: 'manual' });
-        const u = this.view.locaith?.usage;
-        if (!u) {
-          info(
-            vi
-              ? 'Chưa có số liệu hạn mức: bạn chưa đăng nhập tài khoản Locaith, hoặc chưa dùng mô hình Locaith lần nào. Hạn mức tính từ tin nhắn đầu tiên (cửa sổ 5 giờ bắt đầu khi bạn dùng lần đầu).'
-              : 'No allowance data yet: you are not signed in to a Locaith account, or you have not used a Locaith model. Windows start with your first message.',
+        // (0.7.25) /usage ĐỔI THEO MODEL đang chọn, giống dải trong ô nhập: model Locaith → hạn mức tài khoản locaith.ai; model khác (Claude, GPT, Gemini…) →
+        // token + chi phí ước tính của model đó trong cuộc này. Dưới cùng luôn có bảng các model ĐÃ DÙNG trong cuộc (nếu đổi qua lại nhiều lần).
+        const onLocaith = this.session.provider === LOCAITH_PROVIDER_ID;
+        const sections: string[] = [];
+
+        // 1) Model đang chọn.
+        const cur = this.view.meter?.model;
+        const label = this.modelLabel(this.session.provider, this.session.model);
+        if (onLocaith) {
+          // Đọc MỚI rồi mới in: `await` là bắt buộc — trước đây hàm đọc là fire-and-forget nên số in ra là bản CŨ
+          // (và lần đầu còn báo "chưa có số liệu" trong khi lần đọc vẫn đang bay).
+          await this.requestUsage({ force: true, always: true, trigger: 'manual' });
+          const u = this.view.locaith?.usage;
+          if (!u) {
+            sections.push(
+              vi
+                ? 'Chưa có số liệu hạn mức: bạn chưa đăng nhập tài khoản Locaith, hoặc chưa dùng mô hình Locaith lần nào. Hạn mức tính từ tin nhắn đầu tiên (cửa sổ 5 giờ bắt đầu khi bạn dùng lần đầu).'
+                : 'No allowance data yet: you are not signed in to a Locaith account, or you have not used a Locaith model. Windows start with your first message.',
+            );
+          } else {
+            const name = planName(u.plan) || (vi ? 'Miễn phí' : 'Free');
+            const pct = (x?: { percent: number }) => (x ? `${Math.round(x.percent)}%` : '—');
+            const when = (s?: number) =>
+              s === undefined ? '' : vi ? ` · làm mới sau ${spanText(Math.max(0, s), 'vi')}` : ` · resets in ${spanText(Math.max(0, s), 'en')}`;
+            const rows: string[] = [`**${name}**`];
+            if (u.session) rows.push(`- ${vi ? `Cửa sổ ${u.sessionHours ?? 5} giờ` : `${u.sessionHours ?? 5}-hour window`}: **${pct(u.session)}**${when(u.session.resetsInS)}`);
+            if (u.week) rows.push(`- ${vi ? 'Tuần' : 'Week'}: **${pct(u.week)}**${when(u.week.resetsInS)}`);
+            if (u.credit) rows.push(`- ${vi ? 'Token miễn phí' : 'Free tokens'}: **${pct(u.credit)}**`);
+            sections.push(
+              `${vi ? 'Hạn mức tài khoản Locaith' : 'Locaith account allowance'} · ${label}:\n${rows.join('\n')}` +
+                (u.canUpgrade ? `\n\n${vi ? 'Xem các gói' : 'See plans'}: https://locaith.ai/pricing` : ''),
+            );
+          }
+        } else {
+          const lang = vi ? 'vi' : 'en';
+          const txt = cur
+            ? modelUsageInlineText({ label, model: cur.model, inputTokens: cur.inputTokens, outputTokens: cur.outputTokens, costUsd: cur.costUsd }, (k, v) => this.usageWord(k, v), lang)
+            : `${label} · ${vi ? 'chưa có số liệu theo model (cuộc này tạo từ bản cũ)' : 'no per-model figures (this chat was created by an older version)'}`;
+          sections.push(
+            `${vi ? 'Mức dùng model đang chọn' : 'Selected model usage'}:\n- ${txt}\n\n` +
+              (vi
+                ? 'Model này tính theo khoá API của bạn nên không có hạn mức 5 giờ / tuần — chi phí ở trên chỉ là **ước tính theo giá niêm yết**, hoá đơn thật xem ở trang của nhà cung cấp.'
+                : 'This model bills through your own API key, so there is no 5-hour / weekly allowance — the cost above is only an **estimate from list prices**; see your provider’s dashboard for the real bill.'),
           );
-          return true;
         }
-        const name = planName(u.plan) || (vi ? 'Miễn phí' : 'Free');
-        const pct = (x?: { percent: number }) => (x ? `${Math.round(x.percent)}%` : '—');
-        const when = (s?: number) =>
-          s === undefined ? '' : vi ? ` · làm mới sau ${spanText(Math.max(0, s), 'vi')}` : ` · resets in ${spanText(Math.max(0, s), 'en')}`;
-        const rows: string[] = [`**${name}**`];
-        if (u.session) rows.push(`- ${vi ? `Cửa sổ ${u.sessionHours ?? 5} giờ` : `${u.sessionHours ?? 5}-hour window`}: **${pct(u.session)}**${when(u.session.resetsInS)}`);
-        if (u.week) rows.push(`- ${vi ? 'Tuần' : 'Week'}: **${pct(u.week)}**${when(u.week.resetsInS)}`);
-        if (u.credit) rows.push(`- ${vi ? 'Token miễn phí' : 'Free tokens'}: **${pct(u.credit)}**`);
-        info(
-          `${vi ? 'Hạn mức tài khoản Locaith' : 'Locaith account allowance'}:\n${rows.join('\n')}` +
-            (u.canUpgrade ? `\n\n${vi ? 'Xem các gói' : 'See plans'}: https://locaith.ai/pricing` : ''),
-        );
+
+        // 2) Các model đã dùng trong cuộc (chỉ khi có từ hai model trở lên — một model thì dòng trên đã đủ).
+        const by = this.session.usageByModel ?? {};
+        const keys = Object.keys(by).filter((k) => by[k].input + by[k].output > 0);
+        if (keys.length >= 2) {
+          const lang = vi ? 'vi' : 'en';
+          const rows = keys
+            .sort((a, b) => by[b].input + by[b].output - (by[a].input + by[a].output))
+            .map((k) => {
+              const [prov, ...rest] = k.split('/');
+              const model = rest.join('/');
+              const pr = this.pricingFor(prov, model);
+              const cost = estimateCost(by[k].input, by[k].output, pr);
+              const tx = modelUsageInlineText(
+                { label: this.modelLabel(prov, model), model, inputTokens: by[k].input, outputTokens: by[k].output, ...(cost !== undefined ? { costUsd: cost } : {}) },
+                (kk, vv) => this.usageWord(kk, vv),
+                lang,
+              );
+              return `- ${tx}${k === `${this.session.provider}/${this.session.model}` ? (vi ? ' ← đang chọn' : ' ← selected') : ''}`;
+            });
+          sections.push(`${vi ? 'Các model đã dùng trong cuộc này' : 'Models used in this chat'}:\n${rows.join('\n')}`);
+        }
+        info(sections.join('\n\n'));
         return true;
       }
       case 'remote':

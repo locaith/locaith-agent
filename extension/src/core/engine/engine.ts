@@ -973,6 +973,12 @@ export class AgentEngine {
     session.lastContextTokens = fresh;
     session.usageTotals.input += usage.inputTokens;
     session.usageTotals.output += usage.outputTokens;
+    // Sổ cái theo model: tính cho model của PHIÊN lúc gọi (đổi model giữa chừng thì lượt sau cộng vào model mới).
+    const key = `${session.provider}/${session.model}`;
+    const by = (session.usageByModel ??= {});
+    const row = (by[key] ??= { input: 0, output: 0 });
+    row.input += usage.inputTokens;
+    row.output += usage.outputTokens;
     this.d.emit({ t: 'usage', id, usage, contextTokens: fresh });
   }
 
@@ -1035,6 +1041,8 @@ export class AgentEngine {
       trace.calls.push(entry);
       if (risk === 'write' && !ARTIFACT_TOOLS.has(c.name)) trace.wrote = true;
       else if (risk === 'exec') trace.execs++;
+      // Công cụ tự kiểm sản phẩm (ToolDef.verifies, ví dụ check_docx_nd30) chạy thành công = đã có phép kiểm thật, như chạy lệnh test.
+      if (ok && this.d.registry.get(c.name)?.verifies) trace.execs++;
     }
     // Sau khi sửa/ghi tệp hay thao tác lên trang web, thế giới đã đổi: đọc lại tệp, chạy lại `npm test`, chụp lại trang (page_snapshot) là việc chính đáng, không phải vòng lặp.
     if (toRun.some((c) => { const risk = this.d.registry.get(c.name)?.risk; return risk === 'write' || risk === 'act'; })) recentSigs.length = 0;

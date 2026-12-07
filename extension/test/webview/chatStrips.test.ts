@@ -84,7 +84,9 @@ describe('han muc tai khoan Locaith nam trong o nhap (0.7.15)', () => {
   const usageSrc = fs.readFileSync(path.resolve(__dirname, '../../src/shared/usageFormat.ts'), 'utf8');
 
   it('ve trong chinh o nhap, va bang mot dong chu', () => {
-    expect(composer).toContain('<UsageInline usage={view.locaith.usage} />');
+    // (0.7.25) Dai doi theo model dang chon: chi model Locaith moi hien han muc tai khoan (xem test/usageByModel.test.ts).
+    expect(composer).toContain('<UsageInline usage={view.locaith!.usage!} />');
+    expect(composer).toContain('showAccountAllowance(view)');
     expect(composer).toContain('data-testid="usage-inline"');
     // Khong con dai rieng duoi khung chat (ban 0.7.13): da bo khoi App.
     expect(read('App.tsx')).not.toContain('UsageStrip');

@@ -93,6 +93,7 @@ export function forkSession(parent: SessionState, transcript: readonly TItem[], 
     promptFingerprint: undefined,
     lastContextTokens: 0,
     usageTotals: { input: 0, output: 0 },
+    usageByModel: undefined, // nhánh mới tính từ 0 — nếu giữ sổ cái theo model của phiên gốc thì số liệu bị nhân đôi
   };
   if (session.mode === 'bypass') session.mode = 'default';
   o.repair(session, o.lang);

@@ -7,6 +7,7 @@
  *              expand=1 (trải toàn bộ dòng thời gian để chụp cả cuộc trò chuyện) · font=manrope|inter|system
  */
 import type { ABlock, HostMessage, MediaItem, ToolBlock, UiEvent, ViewState, WebviewMessage } from '../../src/shared/protocol';
+import { DEFAULT_BROWSER_SETTINGS } from '../../src/shared/protocol';
 import { mediaKindOf } from '../../src/shared/mediaKinds';
 import { BIO_SERVER_NAME, CATALOG } from '../../src/core/mcp/catalog'; // (0.7.7) kho kết nối thật
 import { reduceView } from '../../src/shared/transcript';
@@ -15,6 +16,7 @@ import {
   baseState,
   agentBoardState, // (0.7.7) bảng agent của workflow
   ccTimelineState,
+  ccMixedFailState,
   chromeLongUrlState, // (0.7.7) URL dài ở dòng công cụ Chrome
   cutContinueState, // (lane:output-timeouts)
   optionsDirectionsState, // (0.7.2)
@@ -821,20 +823,23 @@ function beforeAfterScene(): ViewState {
   };
 }
 
-/** Bản trình duyệt: lời mời đánh giá — chạm sao gửi ngay (phase `ask`) rồi dải cảm ơn (`thanks`: đã gửi / chờ mạng). */
-function ratingScene(phase: 'ask' | 'thanks' | 'queued' | 'thanks-low'): ViewState {
+/** (0.7.24) Bản trình duyệt: 👍/👎 dưới mỗi câu trả lời — câu đầu đã chấm 👍 (nút tô đặc, luôn hiện), câu cuối chưa chấm (hai nút luôn hiện). */
+function feedbackScene(): ViewState {
   const v = baseState();
   const now = Date.now();
+  const reply = (id: string, ts: number, text: string) => ({
+    kind: 'assistant' as const, id, provider: 'locaith', model: 'locaith-v5', ts, done: true, stopReason: 'end_turn',
+    blocks: [{ type: 'text' as const, id: `t_${id}`, text }],
+  });
   return {
     ...v,
     platform: 'browser',
-    rating: phase === 'ask' ? { sends: 3 } : phase === 'thanks' ? { sends: 3, picked: 5, sent: true } : phase === 'queued' ? { sends: 3, picked: 4, sent: false } : { sends: 3, picked: 2, sent: true },
+    feedback: { a_f1: 'up' },
     transcript: [
-      { kind: 'user', id: 'u_r', text: 'Tóm tắt giúp mình trang này', ts: now - 9000, attachments: [] },
-      {
-        kind: 'assistant', id: 'a_r', provider: 'anthropic', model: 'claude-opus-5-5', ts: now - 6000, done: true, stopReason: 'end_turn',
-        blocks: [{ type: 'text', id: 't_r', text: 'Trang nói về ba gói giá và chính sách hoàn tiền trong 14 ngày.' }],
-      },
+      { kind: 'user', id: 'u_f1', text: 'Tóm tắt giúp mình trang này', ts: now - 19000, attachments: [] },
+      reply('a_f1', now - 16000, 'Trang nói về ba gói giá và chính sách hoàn tiền trong 14 ngày.'),
+      { kind: 'user', id: 'u_f2', text: 'Gói nào rẻ nhất?', ts: now - 9000, attachments: [] },
+      reply('a_f2', now - 6000, 'Gói Cơ bản, 99.000 đ một tháng, dùng được trên 1 máy.'),
     ],
   };
 }
@@ -983,6 +988,10 @@ function initialView(): ViewState {
     case 'settings-nokeys':
       v = settingsState(false);
       break;
+    // (0.7.24) Cài đặt của bản trình duyệt — có mục «Góp ý và đánh giá» (lối cố định tới trang đánh giá trên Chrome Web Store).
+    case 'settings-browser':
+      v = { ...settingsState(true), platform: 'browser', browser: { tab: null, viewing: null, siteAccess: true, browser: 'Chrome', settings: DEFAULT_BROWSER_SETTINGS } };
+      break;
     // (lane:sessions-ux) chip ngữ cảnh + chi phí ở tiêu đề, menu ⋯ của tin nhắn, lịch sử có nhóm ngày / ghim
     case 'sessions-ux':
       v = { ...longConversation(), context: { usedTokens: 132_000, limitTokens: 200_000 }, meter: { inputTokens: 412_300, outputTokens: 18_900, compactions: 2, clearedResults: 14, costUsd: 0.64 } };
@@ -1112,6 +1121,10 @@ function initialView(): ViewState {
     case 'cc-working':
       v = ccTimelineState({ working: true });
       break;
+    // ── (0.7.25) một lệnh lỗi giữa nhiều lệnh thành công: chỉ đúng dòng lỗi được đỏ ──
+    case 'cc-mixed-fail':
+      v = ccMixedFailState();
+      break;
     case 'parallel-narrow':
       v = parallelAgentsState({ narrow: true });
       break;
@@ -1149,11 +1162,8 @@ function initialView(): ViewState {
     case 'before-after':
       v = beforeAfterScene();
       break;
-    case 'rating':
-    case 'rating-thanks':
-    case 'rating-queued':
-    case 'rating-thanks-low':
-      v = ratingScene(scenario === 'rating' ? 'ask' : (scenario.slice(7) as 'thanks' | 'queued' | 'thanks-low'));
+    case 'feedback':
+      v = feedbackScene();
       break;
     case 'media':
     case 'media-live':

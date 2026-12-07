@@ -605,7 +605,8 @@ button.tool-head:hover .tool-label {
 .tool-row.is-nested {
   padding-left: 0;
 }
-.tool-row.state-error .tool-label {
+/* Chỉ nhãn ở ĐẦU dòng lỗi của chính nó (`>` chặn lan xuống thân/preview bên trong). */
+.tool-row.state-error > .tool-line .tool-label {
   color: color-mix(in srgb, var(--danger) 80%, var(--fg));
 }
 .tool-body {
@@ -2769,56 +2770,71 @@ button.chip-main:hover {
   color: var(--fg);
 }
 
-/* ── Dải mời đánh giá (bản trình duyệt) ── */
-.rate .rate-stars {
+/* ── (0.7.24, bản trình duyệt) Góp ý 👍/👎 dưới mỗi câu trả lời — như Claude ── */
+/* Đã chọn: tô đặc hình bàn tay (hai hình kín trong Icons.tsx) để thấy rõ mình đã chấm gì. */
+.fb-thumb.is-on {
+  color: var(--fg);
+}
+.fb-thumb.is-on .icon path {
+  fill: currentColor;
+}
+/* Ô góp ý tuỳ chọn mở ngay dưới câu trả lời: chỉ viền mảnh, không tô nền kín. */
+.fb-card {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 4px 2px 30px;
-}
-.rate-star {
-  border: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   background: transparent;
-  padding: 0 1px;
-  font-size: 16px;
-  line-height: 1;
-  color: var(--line-strong, var(--fg-faint));
-  cursor: pointer;
-  transition: color 0.1s, transform 0.1s;
+  font-size: var(--nd-fs-sm);
 }
-.rate-star:hover,
-.rate-star.is-on {
-  color: var(--nd-working, #f5b301);
-  transform: scale(1.08);
-}
-.rate-hint {
-  margin-left: 8px;
-  color: var(--fg-faint);
-  font-size: var(--nd-fs-xs);
-}
-/* Dải đánh giá KHÔNG tô nền kín (khác dải xếp hàng Remote dùng chung lớp .rmt): chỉ viền mảnh. */
-.rate.rmt {
-  background: transparent;
-  border-color: var(--line);
-}
-.rate:not(.is-thanks) .rmt-ico {
-  color: var(--nd-working, #f5b301);
-}
-/* Sau khi chạm sao: lời cảm ơn + ô nhận xét tuỳ chọn (không mở trang nào) */
-.rate.is-thanks .rmt-ico {
-  color: var(--ok, #3fb68b);
-}
-.rate-comment {
-  display: flex;
+.fb-card.is-sent {
+  flex-direction: row;
   align-items: center;
   gap: 6px;
-  padding: 2px 0 0 23px;
+  color: var(--fg-muted);
 }
-.rate-input {
-  flex: 1 1 auto;
+.fb-card.is-sent .icon {
+  color: var(--ok, #3fb68b);
+}
+.fb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fb-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fb-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--nd-fs-xs);
+  cursor: pointer;
+  transition: color 0.1s, border-color 0.1s, background 0.1s;
+}
+.fb-chip:hover {
+  color: var(--fg);
+  border-color: var(--line-strong, var(--fg-faint));
+}
+.fb-chip.is-on {
+  color: var(--fg);
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent-text) 12%, transparent);
+}
+.fb-input {
+  width: 100%;
   min-width: 0;
-  min-height: 28px;
-  padding: 3px 9px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-1, transparent);
@@ -2826,21 +2842,24 @@ button.chip-main:hover {
   font: inherit;
   font-size: var(--nd-fs-sm);
 }
-.rate-input::placeholder {
+.fb-input::placeholder {
   color: var(--fg-faint);
 }
-.rate-input:focus-visible {
+.fb-chip:focus-visible,
+.fb-input:focus-visible {
   outline: 1px solid var(--accent-text);
   outline-offset: 1px;
 }
-.rate-note {
-  padding: 2px 0 0 23px;
-  color: var(--fg-faint);
-  font-size: var(--nd-fs-xs);
+.fb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.rate-store {
-  align-self: flex-start;
-  margin: 2px 0 0 23px;
+.fb-note {
+  flex: 1 1 14ch;
+  color: var(--fg-faint);
   font-size: var(--nd-fs-xs);
 }
 

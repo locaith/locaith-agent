@@ -130,6 +130,11 @@ export class NodeToolHost implements ToolHost {
     await fs.promises.writeFile(abs, out, 'utf8');
   }
 
+  async writeBytes(abs: string, bytes: Uint8Array): Promise<void> {
+    await fs.promises.mkdir(path.dirname(abs), { recursive: true });
+    await fs.promises.writeFile(abs, bytes);
+  }
+
   async readDir(abs: string): Promise<DirEntry[]> {
     const entries = await fs.promises.readdir(abs, { withFileTypes: true });
     return entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory() }));

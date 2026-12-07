@@ -14,6 +14,23 @@ export interface SessionMeterView {
   clearedResults: number;
   /** ƯỚC TÍNH chi phí phiên (USD) theo bảng giá model trong danh mục. Thiếu = danh mục không có giá → giao diện ẩn chi phí. */
   costUsd?: number;
+  /**
+   * (0.7.25) Mức dùng của ĐÚNG model đang chọn trong phiên này (dải trong ô nhập đổi theo model: đổi Claude → GPT → Gemini thì số đổi theo).
+   * Thiếu khi phiên cũ chỉ có tổng và model đang chọn không phải Locaith (không thể tách) — giao diện nói «chưa có số liệu» thay vì nói sai.
+   */
+  model?: ModelUsageView;
+}
+
+/** Token (và chi phí ước tính nếu danh mục có giá) mà MỘT model đã dùng trong phiên hiện tại. */
+export interface ModelUsageView {
+  /** Id nhà cung cấp, ví dụ `anthropic`, `openai`, `gemini`, `locaith`. */
+  provider: string;
+  /** Id model, ví dụ `claude-opus-5-5`. */
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** ƯỚC TÍNH (USD) theo giá niêm yết trong danh mục; thiếu = không có giá → không hiện tiền. */
+  costUsd?: number;
 }
 
 /** Một cuộc trò chuyện khớp truy vấn tìm kiếm lịch sử. */

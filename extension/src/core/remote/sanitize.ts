@@ -235,6 +235,18 @@ function sanitizeBlock(b: ABlock): ABlock {
 export function sanitizeMeter(m: SessionMeterView): SessionMeterView {
   const out: SessionMeterView = { inputTokens: wholeNumber(m?.inputTokens), outputTokens: wholeNumber(m?.outputTokens), compactions: wholeNumber(m?.compactions), clearedResults: wholeNumber(m?.clearedResults) };
   if (typeof m?.costUsd === 'number' && Number.isFinite(m.costUsd) && m.costUsd >= 0) out.costUsd = Math.min(1e6, m.costUsd);
+  // (0.7.25) Mức dùng của model đang chọn (dải trong ô nhập đổi theo model): id ngắn, số hữu hạn không âm; thiếu thì giữ thiếu — không bịa.
+  const mu = m?.model;
+  if (mu && typeof mu === 'object' && typeof mu.provider === 'string' && typeof mu.model === 'string') {
+    const row: NonNullable<SessionMeterView['model']> = {
+      provider: mu.provider.slice(0, 64),
+      model: mu.model.slice(0, 120),
+      inputTokens: wholeNumber(mu.inputTokens),
+      outputTokens: wholeNumber(mu.outputTokens),
+    };
+    if (typeof mu.costUsd === 'number' && Number.isFinite(mu.costUsd) && mu.costUsd >= 0) row.costUsd = Math.min(1e6, mu.costUsd);
+    out.model = row;
+  }
   return out;
 }
 

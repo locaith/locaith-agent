@@ -12,7 +12,7 @@ import { estimateBlockTokens } from '../core/engine/tokens';
 import type { SessionState } from '../core/engine/types';
 import type { ChatMessage, ModelInfo } from '../core/types';
 import type { TItem, ViewState } from './protocol';
-import type { SessionMeterView } from './sessionsUxTypes';
+import type { ModelUsageView, SessionMeterView } from './sessionsUxTypes';
 
 import { contextRatio, estimateCost, formatUsd } from './sessionMeterCalc';
 export { contextRatio, estimateCost, formatUsd, meterTone, type MeterTone } from './sessionMeterCalc';
@@ -33,11 +33,40 @@ export function compactionStats(transcript: readonly TItem[]): { compactions: nu
   return { compactions, clearedResults };
 }
 
-export function buildMeter(session: Pick<SessionState, 'usageTotals'>, transcript: readonly TItem[], pricing: ModelInfo['pricing'] | undefined): SessionMeterView {
+/**
+ * Mức dùng của model ĐANG CHỌN (`session.provider/model`) trong phiên:
+ *  - có sổ cái theo model → lấy đúng dòng của model đó (chưa dùng lần nào = 0/0, vẫn là số thật);
+ *  - phiên cũ chưa có sổ cái: tổng của phiên chỉ thuộc về model đang chọn khi phiên CHƯA đổi model — không biết thì KHÔNG đoán (trả undefined);
+ *    ngoại lệ an toàn: tổng bằng 0 thì chắc chắn model này dùng 0.
+ */
+export function modelUsageOf(
+  session: Pick<SessionState, 'usageTotals' | 'usageByModel' | 'provider' | 'model'>,
+  pricing: ModelInfo['pricing'] | undefined,
+): ModelUsageView | undefined {
+  const key = `${session.provider}/${session.model}`;
+  let row = session.usageByModel?.[key];
+  if (!row) {
+    const t = session.usageTotals;
+    const total = (t?.input ?? 0) + (t?.output ?? 0);
+    // Sổ cái theo model đã có (phiên mới) mà không có dòng của model này = model này chưa dùng → 0/0.
+    if (session.usageByModel && Object.keys(session.usageByModel).length > 0) row = { input: 0, output: 0 };
+    else if (total === 0) row = { input: 0, output: 0 };
+    else return undefined;
+  }
+  const cost = estimateCost(row.input, row.output, pricing);
+  return { provider: session.provider, model: session.model, inputTokens: row.input, outputTokens: row.output, ...(cost !== undefined ? { costUsd: cost } : {}) };
+}
+
+export function buildMeter(
+  session: Pick<SessionState, 'usageTotals'> & Partial<Pick<SessionState, 'usageByModel' | 'provider' | 'model'>>,
+  transcript: readonly TItem[],
+  pricing: ModelInfo['pricing'] | undefined,
+): SessionMeterView {
   const input = session.usageTotals?.input ?? 0;
   const output = session.usageTotals?.output ?? 0;
   const cost = estimateCost(input, output, pricing);
-  return { inputTokens: input, outputTokens: output, ...compactionStats(transcript), ...(cost !== undefined ? { costUsd: cost } : {}) };
+  const modelUsage = session.provider && session.model ? modelUsageOf({ usageTotals: session.usageTotals, usageByModel: session.usageByModel, provider: session.provider, model: session.model }, pricing) : undefined;
+  return { inputTokens: input, outputTokens: output, ...compactionStats(transcript), ...(cost !== undefined ? { costUsd: cost } : {}), ...(modelUsage ? { model: modelUsage } : {}) };
 }
 
 export function findPricing(providers: ViewState['providers'] | undefined, provider: string, model: string): ModelInfo['pricing'] | undefined {

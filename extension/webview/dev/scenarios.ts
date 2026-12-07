@@ -956,6 +956,54 @@ export function ccTimelineState(opts: { working?: boolean } = {}): ViewState {
 }
 
 /**
+ * (0.7.25) Một lệnh LỖI giữa nhiều lệnh thành công — tái hiện lỗi người dùng báo: «khi bị 1 lỗi đỏ là tất cả màu đều bị đỏ». Một lượt đã xong có
+ * 8 lần đọc/tìm thành công + 1 lệnh test lỗi + 2 lệnh thành công; ba tệp sửa đều thành công trừ MỘT lần sửa lỗi; và một khối «Việc» (agent con)
+ * có đúng một lệnh lỗi. Chỉ đúng các dòng lỗi (và con số «N lỗi» trên dòng nhóm) được phép đỏ — phần còn lại phải giữ màu thường.
+ */
+export function ccMixedFailState(): ViewState {
+  const now = Date.now();
+  const T = now - 600_000;
+  const ok = (id: string, name: string, args: Record<string, unknown>, summary: string, i: number): ABlock => ({ type: 'tool', id, name, args, state: 'done', summary, output: 'ok', startedAt: T + i * 3000, durationMs: 140 + i * 11 });
+  return baseState({
+    title: 'Một lệnh lỗi giữa nhiều lệnh thành công',
+    mode: 'bypass',
+    allowBypass: true,
+    transcript: [
+      { kind: 'user', id: 'u1', text: 'chạy kiểm thử rồi sửa lỗi nếu có', attachments: [], ts: T - 5000 },
+      {
+        kind: 'assistant',
+        id: 'a1',
+        provider: 'locaith',
+        model: 'locaith-v5-flash',
+        ts: T,
+        done: true,
+        stopReason: 'end_turn',
+        endedAt: T + 120_000,
+        blocks: [
+          // Danh sách việc (todo_write) → mọi lệnh sau nó gộp vào MỘT khối «Việc: …»: chỗ lỗi đỏ lan ra toàn khối trong báo cáo của người dùng.
+          { type: 'tasks', id: 'a1:task0', added: ['Chạy kiểm thử và sửa lỗi cổng hoàn thành'] },
+          ok('r0', 'read_file', { path: 'src/core/engine/engine.ts' }, '412 dòng', 0),
+          ok('r1', 'grep', { pattern: 'completionGate', path: 'src' }, '5 kết quả', 1),
+          ok('r2', 'read_file', { path: 'src/core/engine/seams.ts' }, '168 dòng', 2),
+          ok('r3', 'glob', { pattern: 'src/**/*.ts' }, '63 kết quả', 3),
+          cmd('c-ok1', T + 12_000, 'Xem trạng thái git', 'git status --short', ' M src/core/engine/engine.ts\n M test/engine.test.ts', { durationMs: 900 }),
+          ok('r4', 'read_file', { path: 'src/core/engine/completion.ts' }, '156 dòng', 5),
+          ok('r5', 'grep', { pattern: 'RunExtension', path: 'src' }, '9 kết quả', 6),
+          cmd('c-bad', T + 24_000, 'Chạy toàn bộ kiểm thử', 'npx vitest run', ' FAIL  test/engine.test.ts > completion gate > nhắc lần 2\nAssertionError: expected 2 to be 3\n\n Test Files  1 failed | 270 passed (271)\n      Tests  1 failed | 4051 passed (4052)', { state: 'error', durationMs: 28_400 }),
+          ok('r6', 'read_file', { path: 'test/engine.test.ts' }, '240 dòng', 8),
+          cmd('c-ok2', T + 60_000, 'Chạy lại kiểm thử sau khi sửa', 'npx vitest run', ' Test Files  271 passed (271)\n      Tests  4052 passed (4052)', { durationMs: 26_900 }),
+          cmd('c-ok3', T + 90_000, 'Chạy kiểm tra kiểu ba cấu hình', 'npm run typecheck', '> tsc -p tsconfig.json && tsc -p webview/tsconfig.json', { durationMs: 6100 }),
+          { type: 'tool', id: 'e1', name: 'edit_file', args: { path: 'src/core/engine/completion.ts' }, state: 'done', summary: '+4 −2', diff: DIFF_EDIT, startedAt: T + 45_000, durationMs: 120 },
+          { type: 'tool', id: 'e2', name: 'edit_file', args: { path: 'src/core/engine/engine.ts' }, state: 'error', output: 'Lỗi: không tìm thấy chuỗi cần thay trong src/core/engine/engine.ts.', startedAt: T + 50_000, durationMs: 90 },
+          { type: 'tool', id: 'e3', name: 'edit_file', args: { path: 'test/engine.test.ts' }, state: 'done', summary: '+9 −3', diff: DIFF_EDIT, startedAt: T + 52_000, durationMs: 110 },
+          { type: 'text', id: 't1', text: 'Kiểm thử đã xanh sau khi sửa: 271 tệp, 4052 test.' },
+        ],
+      },
+    ],
+  });
+}
+
+/**
  * (0.7.7) Bảng agent của một workflow (hộp «Agents in this turn»): `n` agent trong ba pha Trace / Verify / Synthesize — xong, đang chạy, xếp hàng, lỗi; có thể chạm giới hạn
  * (`hit`) hoặc không có ngân sách (mặc định). Chỉ ≤ 80 dòng được gửi như host thật; `counts` đếm đủ.
  */

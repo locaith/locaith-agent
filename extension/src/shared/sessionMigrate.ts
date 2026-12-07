@@ -38,6 +38,23 @@ export function contextStatsOf(v: unknown): { contextStats?: { clearedResults: n
   if (c === undefined && n === undefined) return {};
   return { contextStats: { clearedResults: Math.max(0, Math.floor(c ?? 0)), compactions: Math.max(0, Math.floor(n ?? 0)) } };
 }
+
+/**
+ * (0.7.25) Sổ cái token theo model đọc từ đĩa/sao lưu: khoá `"<provider>/<model>"` (≤ 64 khoá, mỗi khoá ≤ 200 ký tự, phải có dấu `/`),
+ * hai số nguyên không âm hữu hạn. Dữ liệu hỏng thì bỏ đúng dòng hỏng, không làm hỏng cả phiên; không còn dòng nào thì không có trường.
+ */
+export function usageByModelOf(v: unknown): { usageByModel?: Record<string, { input: number; output: number }> } {
+  if (!isObj(v)) return {};
+  const out: Record<string, { input: number; output: number }> = {};
+  for (const [k, row] of Object.entries(v).slice(0, 64)) {
+    if (k.length === 0 || k.length > 200 || !k.includes('/') || !isObj(row)) continue;
+    const input = num(row.input);
+    const output = num(row.output);
+    if (input === undefined && output === undefined) continue;
+    out[k] = { input: Math.max(0, Math.floor(input ?? 0)), output: Math.max(0, Math.floor(output ?? 0)) };
+  }
+  return Object.keys(out).length ? { usageByModel: out } : {};
+}
 const strList = (v: unknown, maxItems = 200, maxLen = 200): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, maxItems).map((x) => x.slice(0, maxLen)) : [];
 const strRecord = (v: unknown, maxItems = 500, maxLen = 2_000_000): Record<string, string> => {
@@ -213,6 +230,7 @@ export function migrateSession(raw: unknown, o: MigrateOptions = {}): MigrateRes
       input: num((raw.usageTotals as { input?: unknown } | undefined)?.input) ?? 0,
       output: num((raw.usageTotals as { output?: unknown } | undefined)?.output) ?? 0,
     },
+    ...usageByModelOf(raw.usageByModel), // (0.7.25) số token theo từng model; phiên cũ không có thì bỏ qua
   });
   const fingerprint = text(raw.promptFingerprint, 200);
   if (fingerprint && !fromOtherVersion) base.promptFingerprint = fingerprint;

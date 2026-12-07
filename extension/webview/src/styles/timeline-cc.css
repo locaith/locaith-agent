@@ -204,37 +204,55 @@
 }
 
 /* ── IN / OUT ── */
-/* Một HỘP duy nhất (nhãn IN/OUT nằm trong hộp); ô OUT đậm hơn một chút thay cho đường kẻ ngăn. */
+/* (0.7.25) Làm đẹp kiểu Claude Code: MỘT thẻ bo tròn lớn hơn, viền mảnh rõ hơn, bóng rất nhẹ cho có chiều sâu; ô IN và OUT cách nhau bằng đường kẻ mảnh
+   (không tô màu nền); nhãn IN/OUT là «viên» chữ in hoa nhỏ có nền xám nhạt. KHÔNG tô nền theo trạng thái (người dùng chê nền màu) — trạng thái chỉ ở chữ/chấm. */
 .cc-inout {
   display: flex;
   flex-direction: column;
   gap: 0;
   min-width: 0;
-  border: 1px solid color-mix(in srgb, var(--line-soft) 55%, transparent);
+  margin: 2px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
   border-radius: 8px;
   background: var(--code-bg);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
   overflow: hidden;
 }
 .cc-io {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
   align-items: start;
   gap: 0;
   min-width: 0;
 }
+/* ô OUT: ngăn với IN bằng đường kẻ mảnh, nền chỉ đậm hơn một nấc xám (không phải màu) */
 .cc-io.is-out {
-  background: color-mix(in srgb, var(--fg) 3.5%, var(--code-bg));
+  background: color-mix(in srgb, var(--fg) 3%, var(--code-bg));
+  border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent);
 }
 .cc-io-label {
-  padding-top: 6px;
-  padding-left: 8px;
-  font-size: var(--nd-fs-xs);
+  padding-top: 8px;
+  padding-left: 10px;
   /* cao đúng bằng dòng đầu của ô chữ đơn cách bên cạnh → thẳng baseline */
   line-height: calc(var(--nd-fs-code) * 1.55);
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  color: var(--fg-faint);
   user-select: none;
+}
+/* «Viên» nhãn: nền xám nhạt, bo tròn; chữ «IN»/«OUT» đã in hoa sẵn trong mã nên KHÔNG dùng text-transform (luật chữ tiếng Việt), cỡ ≥ 12px.
+   IN mờ hơn OUT một chút để mắt dừng ở kết quả. */
+.cc-io-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-family: var(--nd-font-code);
+  font-size: var(--nd-fs-xs);
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+}
+.cc-io.is-out .cc-io-tag {
+  color: var(--fg-muted);
 }
 .cc-io-main {
   position: relative;
@@ -242,7 +260,7 @@
 }
 .cc-io-pre {
   margin: 0;
-  padding: 6px 8px 6px 2px;
+  padding: 8px 12px 8px 2px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -276,27 +294,30 @@
 .cc-io-pre.is-toggle:focus-visible {
   outline: 1px solid var(--focus);
 }
-/* Đầu ra lỗi: chữ đỏ, KHÔNG tô nền đỏ. */
+/* Đầu ra lỗi: chữ đỏ, KHÔNG tô nền đỏ. Chỉ nhãn «OUT» và chữ của CHÍNH ô lỗi đổi màu (ô IN của lệnh vẫn giữ màu thường). */
 .cc-io.is-error .cc-io-pre {
   color: color-mix(in srgb, var(--danger) 78%, var(--fg));
 }
-.cc-io.is-error .cc-io-label {
+/* Lỗi: CHỈ đổi màu chữ của nhãn (không tô nền màu — luật «đầu ra lỗi chỉ đổi màu chữ»). */
+.cc-io.is-error .cc-io-tag {
   color: var(--danger);
 }
 .cc-io-copy {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 6px;
+  right: 6px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 5px;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
   border-radius: 6px;
   font-size: var(--nd-fs-xs);
   color: var(--fg-faint);
   background: var(--pop-bg, var(--surface-2));
-  opacity: 0;
-  transition: opacity 0.12s;
+  /* Luôn thấy mờ mờ (trước đây ẩn hẳn nên người dùng không biết có nút sao chép); rõ lên khi rê chuột / chạm */
+  opacity: 0.42;
+  transition: opacity 0.12s, color 0.12s;
 }
 .cc-io-main:hover .cc-io-copy,
 .cc-io-copy:focus-visible {
@@ -305,6 +326,12 @@
 .cc-io-copy:hover {
   color: var(--fg);
 }
+/* màn hình cảm ứng không có hover: giữ nút rõ hơn một chút */
+@media (hover: none) {
+  .cc-io-copy {
+    opacity: 0.75;
+  }
+}
 
 /* ── xem trước tệp vừa ghi ── */
 .cc-preview {
@@ -312,11 +339,12 @@
   min-width: 0;
 }
 .cc-preview-pre {
-  margin: 0;
-  padding: 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--line-soft) 55%, transparent);
+  margin: 2px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
   border-radius: 8px;
   background: var(--code-bg);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
   font-family: var(--nd-font-code);
   font-size: var(--nd-fs-code);
   line-height: 1.55;
@@ -522,6 +550,11 @@
 .turn-notice .turn-action {
   opacity: 1;
 }
+/* (0.7.24, bản trình duyệt) 👍/👎 như Claude: câu trả lời CUỐI luôn hiện hai nút; nút đã chọn luôn hiện ở mọi câu. */
+.turn-footer.is-last .fb-thumb,
+.turn-footer .fb-thumb.is-on {
+  opacity: 1;
+}
 
 /* ── nhãn đang chạy cuối lượt ── */
 .cc-working {
@@ -683,8 +716,11 @@ body.vscode-high-contrast-light .tw-caret {
 
 /* ── Thẻ diff trong dòng công cụ: tên tệp + «+a −b» đã có ở dòng ngay trên → bỏ lặp; chỉ còn «Mở diff trong editor» (và nhãn Tệp mới). ── */
 .cc-tool .diff {
-  border: 1px solid color-mix(in srgb, var(--line-soft) 55%, transparent);
+  margin: 2px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
   border-radius: 8px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
+  overflow: hidden;
 }
 .cc-tool .diff-head {
   justify-content: flex-end;

@@ -71,6 +71,12 @@ export interface ToolDef<I = any> {
   concurrencySafe: boolean;
   /** Không đưa cho model cho tới khi một skill mở khoá. */
   hidden?: boolean;
+  /**
+   * Công cụ này TỰ KIỂM sản phẩm trên dữ liệu thật (bộ kiểm thể thức .docx, trình kiểm kiểu…) và trả kết quả kiểm trong chính lượt gọi.
+   * Cổng hoàn thành coi một lần chạy THÀNH CÔNG của nó là bằng chứng kiểm chứng (như `risk: 'exec'`), nên không bắt model chạy thêm một
+   * lượt "hãy chạy test" sau khi đã ghi tệp. Chỉ đặt khi kết quả trả về thật sự nêu đạt/không đạt của một phép đo, không phải lời tự khen.
+   */
+  verifies?: boolean;
   /** Trần thời gian của RIÊNG công cụ này (ms). Không đặt = mặc định chung (10 phút); `null` = không trần (chỉ nút Dừng) cho công cụ tự quản hạn giờ (agent con, workflow). */
   timeoutMs?: number | null;
   /** Chỉ hiện ở một chế độ quyền nhất định (ví dụ exit_plan_mode chỉ có khi đang lập kế hoạch). */
@@ -182,6 +188,8 @@ export interface ToolHost {
   readText(abs: string): Promise<string | null>;
   readBytes(abs: string): Promise<Uint8Array>;
   writeText(abs: string, content: string): Promise<void>;
+  /** Ghi tệp NHỊ PHÂN (Word .docx…). Tuỳ chọn: bản trình duyệt không có hệ tệp nên không cài đặt. Tạo thư mục cha nếu thiếu. */
+  writeBytes?(abs: string, bytes: Uint8Array): Promise<void>;
   readDir(abs: string): Promise<DirEntry[]>;
   glob(opts: { pattern: string; cwd: string; limit: number; signal: AbortSignal }): Promise<string[]>;
   grep(opts: {
@@ -271,6 +279,12 @@ export interface SessionState {
   /** Kích thước ngữ cảnh thực của lần gọi gần nhất (token). */
   lastContextTokens: number;
   usageTotals: { input: number; output: number };
+  /**
+   * (0.7.25) Token đã dùng, TÁCH THEO TỪNG MODEL của phiên — khoá `"<provider>/<model>"`. `usageTotals` cộng dồn mọi model nên không tách được;
+   * dải mức dùng trong ô nhập cần số của ĐÚNG model đang chọn khi người dùng đổi qua lại giữa Locaith, Claude, GPT, Gemini.
+   * Tuỳ chọn: phiên cũ không có (chỉ có tổng) — khi đó dải mức dùng của model không phải Locaith hiện «chưa có số liệu» thay vì nói sai.
+   */
+  usageByModel?: Record<string, { input: number; output: number }>;
   /** (lane:ctx-compaction) Đếm việc giữ ngữ cảnh gọn của phiên — thanh đo ngữ cảnh đọc. Tuỳ chọn: phiên cũ không có. */
   contextStats?: { clearedResults: number; compactions: number };
 }

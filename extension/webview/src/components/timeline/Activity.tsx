@@ -178,7 +178,9 @@ function TaskGroupView({ row, live, expanded }: { row: Extract<ActivityRow, { ki
   const open = userOpen ?? !!expanded;
   const setOpen = (v: boolean | ((prev: boolean) => boolean)) => setUserOpen(typeof v === 'function' ? v(open) : v);
   const s = row.stats;
-  const meta = [t('act.taskgroup.calls', { n: formatInt(s.calls, lang) }), s.edits > 0 ? t('act.taskgroup.edits', { n: formatInt(s.edits, lang) }) : '', s.failed > 0 ? t('par.failed', { n: formatInt(s.failed, lang) }) : ''].filter(Boolean).join(' · ');
+  // Phần chữ thường (số thao tác, số tệp sửa) và con số lỗi tách riêng: chỉ «N lỗi» được đỏ (`.cc-fail`); phần còn lại giữ màu chữ phụ bình thường.
+  const meta = [t('act.taskgroup.calls', { n: formatInt(s.calls, lang) }), s.edits > 0 ? t('act.taskgroup.edits', { n: formatInt(s.edits, lang) }) : ''].filter(Boolean).join(' · ');
+  const failedText = s.failed > 0 ? t('par.failed', { n: formatInt(s.failed, lang) }) : '';
   return (
     <div class={cx('act-row', 'task-group', 'cc-group', s.failed > 0 && 'has-fail')} role="listitem">
       <button type="button" class="tool-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
@@ -189,7 +191,10 @@ function TaskGroupView({ row, live, expanded }: { row: Extract<ActivityRow, { ki
           <span class="tool-label">{row.title ? t('act.taskgroup.title', { title: row.title }) : t('act.taskgroup.plain')}</span>
         </span>
         <span class="tool-meta">
-          <span class="tool-meta-text">{meta}</span>
+          <span class="tool-meta-text">
+            {meta}
+            {failedText && <span class="cc-fail">{` · ${failedText}`}</span>}
+          </span>
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} class="tool-chevron" />
         </span>
       </button>

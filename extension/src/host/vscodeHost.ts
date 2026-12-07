@@ -70,6 +70,27 @@ export class VsCodeToolHost extends NodeToolHost {
     }
   }
 
+  /**
+   * Ghi tệp NHỊ PHÂN (Word .docx…). Kho checkpoint chỉ giữ được chữ, nên ghi nhận theo quy ước sẵn có của nó: nội dung chứa byte NUL = nhị phân →
+   * tệp vẫn hiện trong «N tệp đã đổi»; tệp MỚI thì Rewind xoá được (before = null); tệp đã có thì ghi rõ «không khôi phục được nội dung» thay vì im lặng.
+   */
+  override async writeBytes(abs: string, bytes: Uint8Array): Promise<void> {
+    const track = this.deps.onFileWrite;
+    if (!track) return super.writeBytes(abs, bytes);
+    let before: Snapshot;
+    try {
+      before = (await this.stat(abs)) ? { skipped: 'binary' } : null;
+    } catch {
+      before = { skipped: 'unreadable' };
+    }
+    await super.writeBytes(abs, bytes);
+    try {
+      track(abs, before, '\u0000');
+    } catch {
+      /* không theo dõi được thì thôi */
+    }
+  }
+
   private async writeTextInner(abs: string, content: string): Promise<void> {
     const doc = this.openDoc(abs);
     if (doc) {

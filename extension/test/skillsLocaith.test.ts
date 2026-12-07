@@ -130,15 +130,20 @@ describe('kỹ năng dựng sẵn: cái nào riêng Locaith, cái nào cho mọi
   const NAMES = ['soan-thao-van-ban-nd30', 'ghi-nho-memory'];
   const present = NAMES.every((n) => fs.existsSync(path.join(dir, n, 'SKILL.md')));
 
-  it.runIf(present)('soạn thảo Nghị định 30 chỉ dành cho họ mô hình Locaith', () => {
+  // (0.7.25) ĐẢO NGƯỢC có chủ ý: trước đây kỹ năng này chỉ dành cho họ Locaith (`providers: [locaith]`) nên Claude / ChatGPT / Gemini không thấy,
+  // tự soạn văn bản theo trí nhớ và hay quên hoặc vẽ sai đường kẻ, gạch chân (người dùng báo). Nay dùng được với MỌI model và mở hai công cụ Word
+  // (write_docx_nd30 / check_docx_nd30). Test này khoá hướng mới: nếu ai gắn lại `providers`, các model khác lại mất kỹ năng.
+  it.runIf(present)('soạn thảo Nghị định 30 dùng được với MỌI nhà cung cấp và mở hai công cụ Word', () => {
     const r = new SkillRegistry(builtinSkills());
     const n = 'soan-thao-van-ban-nd30';
-    const raw = fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf8');
-    expect(parseSkillMarkdown(raw).meta.providers, `${n}: thiếu providers`).toEqual(['locaith']);
-    expect(r.get(n, 'locaith'), `${n} phải nạp được với locaith`).toBeDefined();
-    for (const other of ['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'locaith-auto', 'demo']) expect(r.get(n, other), `${n} lộ ra với ${other}`).toBeUndefined();
-    expect(r.list().map((s) => s.name)).not.toContain(n);
-    expect(r.catalog('anthropic')).not.toContain(n);
+    const meta = parseSkillMarkdown(fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf8')).meta;
+    expect(meta.providers, `${n}: không được giới hạn theo nhà cung cấp`).toBeUndefined();
+    expect(meta.unlocks).toEqual(['write_docx_nd30', 'check_docx_nd30']);
+    for (const p of ['locaith', 'anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'locaith-auto', 'demo']) expect(r.get(n, p), `${n} phải nạp được với ${p}`).toBeDefined();
+    expect(r.list().map((s) => s.name)).toContain(n);
+    expect(r.catalog('anthropic')).toContain(n);
+    expect(r.catalog('openai')).toContain(n);
+    expect(r.catalog('gemini')).toContain(n);
     expect(r.catalog('locaith')).toContain(n);
   });
 

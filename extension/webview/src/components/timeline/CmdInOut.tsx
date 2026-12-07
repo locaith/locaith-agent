@@ -30,8 +30,9 @@ function IoBox({ label, text, error, running, mono }: { label: string; text: str
   };
   return (
     <div class={cx('cc-io', `is-${mono}`, error && 'is-error', running && 'is-running')}>
+      {/* (0.7.25) Nhãn IN / OUT dạng chữ in hoa nhỏ có nền xám nhạt (không màu): đọc là biết ô nào vào, ô nào ra; OUT lỗi đổi sang chữ «LỖI» đỏ. */}
       <span class="cc-io-label" aria-hidden="true">
-        {label}
+        <span class="cc-io-tag">{label}</span>
       </span>
       <div class="cc-io-main">
         <pre

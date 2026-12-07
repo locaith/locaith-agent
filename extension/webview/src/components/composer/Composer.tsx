@@ -18,6 +18,8 @@ import { getPromptHistory, recordPrompt } from '../../promptHistory';
 import { cx, readFileAsBase64 } from '../../util';
 import { dropExpiredWindows } from '../../../../src/core/account/usageRefresh';
 import { usageInlineText, usageLevel, type UsageShape } from '../../../../src/shared/usageFormat';
+import { modelUsageInlineText } from '../../../../src/shared/modelUsageFormat'; // (0.7.25) token + chi phí ước tính của model không phải Locaith
+import type { ModelUsageView } from '../../../../src/shared/sessionsUxTypes';
 import { openExternalLink } from '../../externalLink';
 import { makeThumb, shrinkImage } from '../../imageShrink';
 import { loadUiState, post, saveUiState } from '../../vscode';
@@ -214,6 +216,37 @@ function UsageInline({ usage }: { usage: UsageShape & { canUpgrade?: boolean; up
     </button>
   );
 }
+/** Id nhà cung cấp của cổng Locaith (khớp `LOCAITH_PROVIDER_ID` ở core/providers/locaithGateway — không nhập thẳng để webview không kéo theo mã mạng). */
+const LOCAITH_PROVIDER_ID = 'locaith';
+
+/** Dải hạn mức tài khoản chỉ hiện khi model ĐANG CHỌN là của Locaith VÀ đã có số liệu hạn mức. */
+function showAccountAllowance(view: ViewState): boolean {
+  return view.provider === LOCAITH_PROVIDER_ID && !!view.locaith?.usage;
+}
+
+/** Tên hiển thị của model đang chọn (nhãn trong danh mục), rơi về id khi danh mục chưa có. */
+function modelLabelOf(view: ViewState): string {
+  const p = view.providers.find((x) => x.id === view.provider);
+  return p?.models.find((m) => m.id === view.model)?.label ?? view.model;
+}
+
+/**
+ * (0.7.25) Mức dùng của model KHÔNG phải Locaith — dải đổi theo model đang chọn: Claude / GPT / Gemini… hiện token và chi phí ước tính của ĐÚNG model đó
+ * trong cuộc này (hạn mức 5 giờ / tuần là của tài khoản locaith.ai nên chỉ đi với model Locaith). Không bấm được: không có trang nào để mở.
+ */
+function ModelUsageInline({ usage, label }: { usage: ModelUsageView | undefined; label: string }) {
+  const { t, lang } = useApp();
+  const text = usage
+    ? modelUsageInlineText({ label, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: usage.costUsd }, t, lang)
+    : `${label} · ${t('usage.model.unknown')}`;
+  return (
+    <span class="cu-usage cu-model is-0" title={t('usage.model.title')} aria-label={t('usage.model.title')} data-testid="usage-model" data-level={0}>
+      <Icon name="gauge" size={12} />
+      <span class="cu-text">{text}</span>
+    </span>
+  );
+}
+
 export function Composer({ view }: { view: ViewState }) {
   const { t, lang, toast, editor, platform, openSettings, settings } = useApp();
   const isBrowser = platform === 'browser';
@@ -853,12 +886,18 @@ export function Composer({ view }: { view: ViewState }) {
           </div>
         )}
 
-        {/* (0.7.15) Hạn mức: một dòng riêng ngay trong khung ô nhập — không chen với chip nên không bị cắt. */}
-        {view.locaith?.usage && (
+        {/* (0.7.15) Hạn mức: một dòng riêng ngay trong khung ô nhập — không chen với chip nên không bị cắt.
+            (0.7.25) Dải ĐỔI THEO MODEL ĐANG CHỌN: model Locaith → hạn mức tài khoản locaith.ai (5 giờ / tuần); model khác (Claude, GPT, Gemini…)
+            → token + chi phí ước tính của chính model đó trong cuộc này. Trước đây dải hạn mức Locaith hiện mãi dù đang dùng model khác. */}
+        {showAccountAllowance(view) ? (
           <div class="composer-usageline">
-            <UsageInline usage={view.locaith.usage} />
+            <UsageInline usage={view.locaith!.usage!} />
           </div>
-        )}
+        ) : view.provider !== LOCAITH_PROVIDER_ID && view.meter && view.model ? (
+          <div class="composer-usageline">
+            <ModelUsageInline usage={view.meter.model} label={modelLabelOf(view)} />
+          </div>
+        ) : null}
 
         <textarea
           ref={taRef}

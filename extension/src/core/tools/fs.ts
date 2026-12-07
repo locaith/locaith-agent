@@ -37,7 +37,7 @@ const DEFAULT_READ_LINES = 2000;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Đường dẫn thật khác đường dẫn đã gõ — so sánh không phân biệt hoa/thường trên Windows (`c:\x` và `C:\x` là một). */
-function differsFromReal(r: ResolvedPath): boolean {
+export function differsFromReal(r: ResolvedPath): boolean {
   return normalizeForCompare(r.real) !== normalizeForCompare(r.abs);
 }
 
@@ -69,7 +69,7 @@ export function readPermission(r: ResolvedPath): PermissionNeed | null {
 }
 
 /** Ghi vào vùng nhạy cảm (ngoài workspace, .git, kịch bản build…) hoặc tệp chứa bí mật → luôn hỏi, kể cả khi tự nhận chỉnh sửa. */
-function writeIsElevated(r: ResolvedPath): boolean {
+export function writeIsElevated(r: ResolvedPath): boolean {
   return (
     r.zone !== 'workspace' ||
     isSensitiveWritePath(r.abs) ||
