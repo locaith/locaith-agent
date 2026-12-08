@@ -1102,6 +1102,9 @@ const SHOTS = [
   { name: 'cc-2-expanded-bash-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: expandCcGroup(0) },
   { name: 'cc-3-expanded-write-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: expandCcGroup(2) },
   { name: 'cc-3-expanded-write-light-300', q: { scenario: 'cc-timeline', theme: 'light', expand: '1' }, w: 300, h: 900, full: true, act: expandCcGroup(2) },
+  // (0.7.27) so với ảnh mẫu Claude Code: cùng cảnh với phông «Hệ thống (VS Code)» (Segoe UI) — chỉ để xem, không kiểm DOM
+  { name: 'cc-2-expanded-bash-sysfont-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1', font: 'system' }, w: 420, h: 900, full: true, act: expandCcGroup(0) },
+  { name: 'cc-3-expanded-write-hc-420', q: { scenario: 'cc-timeline', theme: 'hc', expand: '1' }, w: 420, h: 900, full: true, act: expandCcGroup(2) },
   { name: 'cc-compact-open-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: async (p) => { await p.click('.cc-compact-head'); await wait(200); } },
   // ── nhiều việc chạy cùng lúc (0.6.0): dòng tóm tắt «N lệnh gọi công cụ» + dòng agent con sống ──
   { name: 'parallel-agents-dark-420', q: { scenario: 'parallel-agents', theme: 'dark' }, w: 420, h: 900, act: assertParallelTick },

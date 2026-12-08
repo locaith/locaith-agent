@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.27 - 2026-12-08
+
+- **Tool rows now use the colours of Claude Code's current timeline**, measured pixel by pixel from a screenshot the user sent (dark theme). Tool names are a soft light grey (#bfbfbf) instead of bright white; descriptions, counts, group lines and "Thought for …" are grey (#8c8c8c); finished dots are a calm green (#7dca92) instead of mint; file paths use a softer link blue.
+  - IN/OUT boxes, write previews and diff cards are **recessed** (a shade darker than the panel) with a hairline border, 6 px corners and no drop shadow.
+  - The IN / OUT labels are plain grey text instead of filled pills, and the OUT result sits on a block one shade lighter, as in Claude Code. Code lines are a little tighter (line height 1.45 instead of 1.55).
+  - Every colour is derived from the theme: light themes get their own values (green #3a9b5c, darker recessed boxes), high-contrast themes keep full-contrast text and borders.
+- **The default fonts now follow the system, like Claude Code:** the chat uses VS Code's own UI font (Segoe UI on Windows, SF on macOS, Roboto/Ubuntu on Linux) and code uses the editor font (Consolas by default on Windows), instead of Be Vietnam Pro and JetBrains Mono. Segoe UI and Consolas were checked to contain every Vietnamese letter. Anyone who picked a font in Settings keeps it; Be Vietnam Pro and JetBrains Mono are still there (Settings → Font / Code font).
+- Tests: 4,221 pass, 6 skipped (281 files), including a new style guard for the colour set; the full UI screenshot suite (335 shots, dark / light / high contrast, 300–420 px) passes its checks. Typecheck clean.
+
 ## locaith-cli 0.4.12 - 2026-12-08 (PyPI)
 
 - **Long runs on a Claude API key no longer burn money on cache writes.** The CLI shares its core with the VS Code extension and had the same bug fixed in extension 0.7.26: at the 400k compaction cap, once the old tool results were trimmed, every model call trimmed one or two more results and never summarized, so the whole prompt was written to the provider's cache again on every call (a cache write costs 25× a cache read on Claude Sonnet / Opus 5.5). An automatic trim now has to free at least 15% of the context; otherwise the conversation is summarized once, and Claude requests keep the tool definitions and system prompt cached when the history changes.

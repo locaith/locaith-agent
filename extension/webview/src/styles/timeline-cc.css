@@ -3,6 +3,43 @@
    không khung kín, không tô nền cả khối, không biểu tượng thừa; mở ra thì PHẲNG (không thanh dọc, không đường kẻ — chấm thẳng một cột) + chữ «Thu gọn» nhỏ ở cuối.
    Tôn trọng prefers-reduced-motion, tương phản cao, khung hẹp ~260–320 px. */
 
+/* ── (0.7.27) Bảng màu dòng công cụ theo ảnh mẫu Claude Code anh gửi 08/12/2026 (theme tối, đo từng điểm ảnh) ──
+   tên lệnh xám sáng #bfbfbf (không trắng gắt) · mô tả / số liệu xám #8c8c8c · chấm xanh lá dịu #7dca92 · chấm suy nghĩ xám #8c8c8c ·
+   khung mã LÕM (tối hơn nền: #121314 trên #191a1b) viền mảnh #2a2b2c, không bóng · nhãn IN/OUT chữ xám #646565, không «viên» nền ·
+   ô kết quả OUT sáng hơn một nấc (#242526). Mọi màu lấy từ --fg / nền theme (color-mix) nên theme sáng và tương phản cao tự đổi theo. */
+.app {
+  --cc-name: color-mix(in srgb, var(--fg) 92%, transparent);
+  --cc-meta: color-mix(in srgb, var(--fg) 64%, transparent);
+  --cc-faint: color-mix(in srgb, var(--fg) 46%, transparent);
+  --cc-idle: color-mix(in srgb, var(--fg) 60%, transparent);
+  --cc-ok: #7dca92;
+  --cc-ok-text: #7dca92;
+  --cc-link: color-mix(in srgb, var(--vscode-textLink-foreground, #4daafc) 72%, var(--fg-muted));
+  --cc-card-bg: rgb(0 0 0 / 0.28);
+  --cc-card-line: color-mix(in srgb, var(--fg) 10%, transparent);
+  --cc-out-bg: color-mix(in srgb, var(--fg) 8%, transparent);
+  --cc-code-fg: color-mix(in srgb, var(--fg) 90%, transparent);
+  --cc-code-lh: 1.45;
+}
+body.vscode-light .app,
+body.vscode-high-contrast-light .app {
+  --cc-ok: #3a9b5c;
+  --cc-ok-text: #1f7a43;
+  --cc-link: var(--vscode-textLink-foreground, #005fb8);
+  --cc-card-bg: rgb(0 0 0 / 0.035);
+  --cc-out-bg: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+body.vscode-high-contrast .app,
+body.vscode-high-contrast-light .app {
+  --cc-name: var(--fg);
+  --cc-meta: var(--fg);
+  --cc-faint: var(--fg);
+  --cc-link: var(--vscode-textLink-foreground, var(--fg));
+  --cc-card-bg: transparent;
+  --cc-out-bg: transparent;
+  --cc-code-fg: var(--fg);
+}
+
 /* ── chấm trạng thái ── */
 .cc-dot {
   display: inline-block;
@@ -10,10 +47,10 @@
   height: 7px;
   border-radius: 50%;
   flex: none;
-  background: color-mix(in srgb, var(--fg) 34%, transparent);
+  background: var(--cc-idle);
 }
 .cc-dot.is-ok {
-  background: var(--ok-text);
+  background: var(--cc-ok);
 }
 .cc-dot.is-fail {
   background: var(--danger);
@@ -47,7 +84,7 @@
   min-width: 0;
   font-size: var(--nd-fs-sm);
   line-height: var(--nd-lh-ui);
-  color: var(--fg-muted);
+  color: var(--cc-meta);
 }
 .cc-line > * + *::before {
   content: '·';
@@ -64,7 +101,7 @@
   color: var(--danger);
 }
 .cc-edits {
-  color: var(--ok-text);
+  color: var(--cc-ok-text);
 }
 .cc-sub {
   display: block;
@@ -88,7 +125,7 @@
   border-radius: 0;
 }
 .cc-group .tool-label {
-  color: var(--fg-muted);
+  color: var(--cc-meta);
   font-weight: 400;
 }
 /* Mở ra: PHẲNG như Claude Code — KHÔNG thanh dọc, KHÔNG đường kẻ; các chấm thẳng một cột với chấm của dòng nhóm.
@@ -150,11 +187,12 @@
   min-width: 0;
   font-size: var(--nd-fs-sm);
   line-height: var(--nd-lh-ui);
-  color: var(--fg-muted);
+  color: var(--cc-meta);
 }
+/* (0.7.27) tên lệnh: xám sáng như ảnh mẫu (không trắng gắt), đậm vừa */
 .cc-action {
   font-weight: 600;
-  color: var(--fg);
+  color: var(--cc-name);
   white-space: nowrap;
 }
 .cc-desc {
@@ -163,7 +201,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-muted);
+  color: var(--cc-meta);
 }
 .cc-desc.is-code {
   font-family: var(--nd-font-code);
@@ -179,7 +217,7 @@
   word-break: normal;
   font-family: var(--nd-font-code);
   font-size: var(--nd-fs-code);
-  color: var(--vscode-textLink-foreground, var(--accent-text));
+  color: var(--cc-link);
 }
 .cc-desc.cc-path[role="link"] {
   cursor: pointer;
@@ -204,18 +242,19 @@
 }
 
 /* ── IN / OUT ── */
-/* (0.7.25) Làm đẹp kiểu Claude Code: MỘT thẻ bo tròn lớn hơn, viền mảnh rõ hơn, bóng rất nhẹ cho có chiều sâu; ô IN và OUT cách nhau bằng đường kẻ mảnh
-   (không tô màu nền); nhãn IN/OUT là «viên» chữ in hoa nhỏ có nền xám nhạt. KHÔNG tô nền theo trạng thái (người dùng chê nền màu) — trạng thái chỉ ở chữ/chấm. */
+/* (0.7.27) Theo ảnh mẫu Claude Code 08/12/2026: MỘT thẻ LÕM (tối hơn nền một nấc, --cc-card-bg), viền mảnh --cc-card-line, bo 6px, KHÔNG bóng;
+   ô IN và OUT cách nhau bằng đường kẻ mảnh; nhãn IN/OUT là chữ xám nhỏ (không «viên» nền); ô kết quả OUT sáng hơn một nấc.
+   KHÔNG tô nền theo trạng thái (người dùng chê nền màu) — trạng thái chỉ ở chữ/chấm. */
 .cc-inout {
   display: flex;
   flex-direction: column;
   gap: 0;
   min-width: 0;
-  margin: 2px 0 4px;
-  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
-  border-radius: 8px;
-  background: var(--code-bg);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
+  margin: 4px 0 6px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 6px;
+  background: var(--cc-card-bg);
+  box-shadow: none;
   overflow: hidden;
 }
 .cc-io {
@@ -225,34 +264,33 @@
   gap: 0;
   min-width: 0;
 }
-/* ô OUT: ngăn với IN bằng đường kẻ mảnh, nền chỉ đậm hơn một nấc xám (không phải màu) */
+/* ô OUT: ngăn với IN bằng đường kẻ mảnh; hàng OUT không tô nền — chỉ khối chữ kết quả sáng hơn một nấc (xem .cc-io.is-out .cc-io-pre) */
 .cc-io.is-out {
-  background: color-mix(in srgb, var(--fg) 3%, var(--code-bg));
-  border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent);
+  background: transparent;
+  border-top: 1px solid var(--cc-card-line);
 }
 .cc-io-label {
   padding-top: 8px;
-  padding-left: 10px;
+  padding-left: 12px;
   /* cao đúng bằng dòng đầu của ô chữ đơn cách bên cạnh → thẳng baseline */
-  line-height: calc(var(--nd-fs-code) * 1.55);
+  line-height: calc(var(--nd-fs-code) * var(--cc-code-lh));
   user-select: none;
 }
-/* «Viên» nhãn: nền xám nhạt, bo tròn; chữ «IN»/«OUT» đã in hoa sẵn trong mã nên KHÔNG dùng text-transform (luật chữ tiếng Việt), cỡ ≥ 12px.
-   IN mờ hơn OUT một chút để mắt dừng ở kết quả. */
+/* Nhãn: chữ xám nhỏ đơn cách, KHÔNG nền (ảnh mẫu). «IN»/«OUT» đã in hoa sẵn trong mã nên KHÔNG dùng text-transform (luật chữ tiếng Việt), cỡ ≥ 12px. */
 .cc-io-tag {
   display: inline-block;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   font-family: var(--nd-font-code);
   font-size: var(--nd-fs-xs);
-  line-height: 18px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--fg-faint);
+  line-height: inherit;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--cc-faint);
 }
 .cc-io.is-out .cc-io-tag {
-  color: var(--fg-muted);
+  color: var(--cc-faint);
 }
 .cc-io-main {
   position: relative;
@@ -266,16 +304,23 @@
   background: transparent;
   font-family: var(--nd-font-code);
   font-size: var(--nd-fs-code);
-  line-height: 1.55;
+  line-height: var(--cc-code-lh);
   font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
   max-height: 320px;
-  color: var(--fg);
+  color: var(--cc-code-fg);
 }
 .cc-io.is-in .cc-io-pre {
-  color: var(--fg-muted);
+  color: var(--cc-code-fg);
+}
+/* (0.7.27) khối chữ kết quả: sáng hơn nền thẻ một nấc, lùi vào từ cột chữ; nhãn OUT vẫn thẳng dòng đầu (6px lề + 2px đệm = 8px như ô IN) */
+.cc-io.is-out .cc-io-pre {
+  margin: 6px 0 8px;
+  padding: 2px 12px 2px 6px;
+  background: var(--cc-out-bg);
+  border-radius: 3px 0 0 3px;
 }
 /* Trong nhóm đã mở, dòng tóm tắt trung gian bị bỏ: các lệnh bày phẳng cùng cấp. */
 .cc-flat {
@@ -283,7 +328,7 @@
 }
 /* Cắt ~4 dòng, phần cuối mờ dần (gradient) báo còn tiếp. */
 .cc-io-pre.is-clamped {
-  max-height: calc(1.55em * 4 + 12px);
+  max-height: calc(var(--cc-code-lh) * 1em * 4 + 12px);
   overflow: hidden;
   -webkit-mask-image: linear-gradient(#000 52%, transparent 100%);
   mask-image: linear-gradient(#000 52%, transparent 100%);
@@ -339,20 +384,20 @@
   min-width: 0;
 }
 .cc-preview-pre {
-  margin: 2px 0 4px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
-  border-radius: 8px;
-  background: var(--code-bg);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
+  margin: 4px 0 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 6px;
+  background: var(--cc-card-bg);
+  box-shadow: none;
   font-family: var(--nd-font-code);
   font-size: var(--nd-fs-code);
-  line-height: 1.55;
+  line-height: var(--cc-code-lh);
   font-variant-ligatures: none;
   white-space: pre;
   overflow: auto;
   max-height: 520px;
-  color: var(--fg-muted);
+  color: var(--cc-code-fg);
 }
 .cc-preview.is-clamped .cc-preview-pre {
   overflow: hidden;
@@ -368,12 +413,13 @@
 }
 .cc-preview-more:focus-visible {
   outline: 1px solid var(--focus);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 /* ── suy nghĩ ── */
 .cc-think {
   font-weight: 400;
+  color: var(--cc-meta);
 }
 .act-thinking .tool-text {
   column-gap: 8px;
@@ -689,8 +735,13 @@ body.vscode-high-contrast-light .tw-caret {
 /* Chữ phụ bên phải (số dòng, kết quả, thời lượng): xám vừa đủ rõ, không đậm; khe hở rõ giữa số liệu và chevron. */
 .cc-tool .tool-meta-text,
 .cc-group .tool-meta-text {
-  color: var(--fg-muted);
+  color: var(--cc-meta);
   font-weight: 400;
+}
+/* (0.7.27) chevron nhạt hơn chữ phụ: mắt đọc tên lệnh trước, mũi tên chỉ là gợi ý bấm */
+.cc-tool .tool-meta .tool-chevron,
+.cc-head .tool-chevron {
+  color: var(--cc-faint);
 }
 .cc-head .tool-meta,
 .cc-tool .tool-meta {
@@ -716,10 +767,11 @@ body.vscode-high-contrast-light .tw-caret {
 
 /* ── Thẻ diff trong dòng công cụ: tên tệp + «+a −b» đã có ở dòng ngay trên → bỏ lặp; chỉ còn «Mở diff trong editor» (và nhãn Tệp mới). ── */
 .cc-tool .diff {
-  margin: 2px 0 4px;
-  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
-  border-radius: 8px;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 6px 14px -10px rgb(0 0 0 / 0.55);
+  margin: 4px 0 6px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 6px;
+  background: var(--cc-card-bg);
+  box-shadow: none;
   overflow: hidden;
 }
 .cc-tool .diff-head {

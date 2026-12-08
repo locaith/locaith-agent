@@ -85,12 +85,26 @@ describe('stylesheet timeline-cc.css', () => {
     // «Thu gọn»: chỉ là chữ nhỏ (không đường kẻ); nhiều cái liền nhau ở cuối khối lồng thì chỉ giữ cái ngoài cùng
     expect(block('.collapse-foot')).toMatch(/border:\s*0/);
     expect(css).toMatch(/:has\(\+ \.collapse-foot\) \.collapse-foot\s*\{[^}]*display:\s*none/);
-    // IN/OUT là MỘT hộp (ô OUT đậm hơn một chút), ô bên trong không có viền riêng
+    // IN/OUT là MỘT hộp, ô bên trong không có viền riêng. (0.7.27, ảnh mẫu Claude Code 08/12/2026) thẻ LÕM: nền --cc-card-bg, viền mảnh, bo 6px, không bóng
     expect(block('.cc-io-pre')).toMatch(/border:\s*0/);
-    expect(css).toMatch(/\.cc-inout\s*\{[^}]*border:\s*1px solid[^}]*border-radius:\s*8px/);
+    expect(css).toMatch(/\.cc-inout\s*\{[^}]*border:\s*1px solid var\(--cc-card-line\)[^}]*border-radius:\s*6px[^}]*background:\s*var\(--cc-card-bg\)[^}]*box-shadow:\s*none/);
+    // nhãn IN/OUT: chữ xám, KHÔNG «viên» nền
+    expect(block('.cc-io-tag')).toMatch(/background:\s*transparent/);
     // ô IN/OUT cắt ~4 dòng, phần cắt mờ dần
     expect(block('.cc-io-pre.is-clamped')).toMatch(/mask-image:\s*linear-gradient/);
-    expect(block('.cc-io-pre.is-clamped')).toMatch(/1\.55em \* 4/);
+    expect(block('.cc-io-pre.is-clamped')).toMatch(/var\(--cc-code-lh\) \* 1em \* 4/);
+  });
+
+  it('(0.7.27) bảng màu theo ảnh mẫu Claude Code: tên lệnh xám sáng, chữ phụ xám, chấm xanh lá dịu; theme sáng và tương phản cao có bộ riêng', () => {
+    expect(css).toMatch(/\.app\s*\{[^}]*--cc-name:\s*color-mix\(in srgb, var\(--fg\) 92%, transparent\)[^}]*--cc-ok:\s*#7dca92/);
+    expect(css).toMatch(/\.cc-dot\.is-ok\s*\{[^}]*background:\s*var\(--cc-ok\)/);
+    expect(css).toMatch(/\.cc-action\s*\{[^}]*color:\s*var\(--cc-name\)/);
+    expect(css).toMatch(/\.cc-desc\.cc-path\s*\{[^}]*color:\s*var\(--cc-link\)/);
+    expect(css).toMatch(/body\.vscode-light \.app,\s*body\.vscode-high-contrast-light \.app\s*\{[^}]*--cc-ok:/);
+    expect(css).toMatch(/body\.vscode-high-contrast \.app,\s*body\.vscode-high-contrast-light \.app\s*\{[^}]*--cc-meta:\s*var\(--fg\)/);
+    // không quay lại kiểu cũ: khung có bóng đổ, chấm xanh ngọc
+    expect(css).not.toMatch(/0 6px 14px -10px/);
+    expect(css).not.toMatch(/\.cc-dot\.is-ok\s*\{[^}]*--ok-text/);
   });
 
   it('khung hẹp: ô IN/OUT xếp dọc và ẩn thời lượng dưới 320px; đường ngăn ngày dạng sóng dùng mask (theo màu --line)', () => {

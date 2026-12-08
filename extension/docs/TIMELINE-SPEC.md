@@ -11,6 +11,12 @@ Nguyên tắc chung (áp cho mọi dòng):
   Ô IN/OUT là MỘT hộp (nhãn nằm trong hộp, ô OUT đậm hơn một chút thay đường kẻ ngăn). Nút **Thu gọn** ở cuối thân là chữ nhỏ xám căn trái (không khung, không đường kẻ; vùng bấm vẫn ≥ 40 px trên điện thoại); nhiều Thu gọn liền nhau ở cuối các khối lồng nhau thì chỉ hiện cái ngoài cùng (`:has(+ .collapse-foot) .collapse-foot { display: none }`).
   Đường dẫn dài xuống dòng ở ranh giới thư mục (chèn `<wbr>` / ký tự rộng-không sau mỗi `/` hoặc `\`), không bẻ giữa từ. Bộ dò tự động: `webview/dev/shoot.mjs` thất bại nếu có phần tử nào trong `.timeline` có viền trái MỘT BÊN.
 * Chấm: `ok` xanh lá · `fail` đỏ · `live` xám nhấp nháy nhẹ (opacity 0,45 → 1, 1,6 s; tắt khi `prefers-reduced-motion`) · `muted` xám · `warn` cam.
+* **Bảng màu (0.7.27, theo ảnh mẫu Claude Code anh gửi 08/12/2026)** — biến `--cc-*` đầu `timeline-cc.css`, lấy từ `--fg`/nền theme nên theme sáng và tương phản cao tự đổi:
+  tên lệnh `--cc-name` = fg 92% (tối ≈ #bfbfbf, không trắng gắt, đậm 600) · mô tả / số liệu / nhãn nhóm / «Đã suy nghĩ» `--cc-meta` = fg 64% (≈ #8c8c8c) ·
+  chấm `ok` `--cc-ok` #7dca92 (sáng #3a9b5c; chữ «sửa N tệp» #1f7a43) · chấm xám `--cc-idle` fg 60% · đường dẫn `--cc-link` (màu liên kết theme dịu 72%) ·
+  hộp IN/OUT, khung xem trước, thẻ diff: **LÕM** (`--cc-card-bg` = đen 28% chồng nền, sáng 3,5%), viền 1 px `--cc-card-line` fg 10%, bo 6 px, **không bóng** ·
+  nhãn IN/OUT chữ xám `--cc-faint` (fg 46%), không «viên» nền · khối chữ kết quả OUT sáng hơn một nấc (`--cc-out-bg` fg 8%) · chữ mã `--cc-code-fg` fg 90%, dòng cao 1,45.
+  Ảnh mẫu còn một **đường ray mờ** nối các chấm: CHƯA thêm, vì 07/11/2026 anh chê «nhiều viền dọc quá» (mục trên) — muốn thêm thì hỏi anh trước.
   Cột phải thẳng MỘT hàng: nút «mở tệp» ẩn (opacity 0) từng chiếm 28 px bên phải các hàng Đọc/Ghi/Sửa làm chevron lệch so với hàng Tìm/Lệnh → bỏ hẳn (đường dẫn ở dòng đã là liên kết bấm mở tệp). Chữ phụ bên phải (số dòng, kết quả, thời lượng) màu xám, KHÔNG đậm. Thẻ diff trong dòng công cụ không lặp tên tệp và «+a −b» (đã ở dòng ngay trên), chỉ còn «Mở diff trong editor» và nhãn «Tệp mới»; «Thu gọn» là chữ xám đọc được (không biểu tượng) và có vòng focus bàn phím rõ.
 * Tương phản cao: chữ phụ dùng màu chữ chính, chấm có viền 1 px, shimmer tắt; hộp IN/OUT, khung xem trước và thẻ diff giữ viền `--vscode-contrastBorder` (forced-colors: `CanvasText`) vì viền thường đã mờ đi, ô OUT chỉ ngăn bằng một đường kẻ trên. Khung hẹp (≤ 320 px): ô IN/OUT xếp dọc, ẩn thời lượng.
 * Mọi chữ hai ngôn ngữ (vi/en). Chuỗi ở bảng cuối.

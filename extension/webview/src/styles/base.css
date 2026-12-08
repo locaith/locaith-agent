@@ -14,11 +14,11 @@
   --lo-violet: #625aec;
   --nd-working: #22bcec;
 
-  /* typography — JS ghi đè theo cài đặt (fonts.ts) */
-  --nd-font-ui: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
-  --nd-font-code: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  /* typography — JS ghi đè theo cài đặt (fonts.ts). (0.7.27) Giá trị đầu = mặc định mới: phông hệ thống của VS Code + phông trình soạn thảo cho mã */
+  --nd-font-ui: var(--vscode-font-family, 'Segoe UI'), system-ui, sans-serif;
+  --nd-font-code: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
   --nd-font-size: 14px;
-  --nd-font-scale: 0.96;
+  --nd-font-scale: 1;
   --nd-line-height: 1.65;
 
   --nd-fs: calc(var(--nd-font-size) * var(--nd-font-scale));

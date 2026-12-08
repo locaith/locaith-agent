@@ -101,7 +101,7 @@ describe('cấu hình bản trình duyệt', () => {
     });
     expect(c.ui.fontSize).toBe(20);
     expect(c.ui.lineHeight).toBe(DEFAULT_UI_SETTINGS.lineHeight);
-    expect(c.ui.fontFamily).toBe('be-vietnam-pro');
+    expect(c.ui.fontFamily).toBe(DEFAULT_UI_SETTINGS.fontFamily); // phông lạ → mặc định (0.7.27: 'system')
     expect(c.ui.language).toBe('vi');
     expect(c.ui.showThinking).toBe(true);
     expect('maxTurns' in c.browser).toBe(false);

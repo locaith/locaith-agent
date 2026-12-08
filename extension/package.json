@@ -2,7 +2,7 @@
   "name": "locaith-agent",
   "displayName": "Locaith AI Agent",
   "description": "%ext.description%",
-  "version": "0.7.26",
+  "version": "0.7.27",
   "publisher": "LocaithAI",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -304,12 +304,12 @@
             "system"
           ],
           "enumDescriptions": [
-            "Be Vietnam Pro — thiết kế riêng cho tiếng Việt, dấu thanh rõ nét (khuyên dùng)",
+            "Be Vietnam Pro — thiết kế riêng cho tiếng Việt, dấu thanh rõ nét",
             "Manrope — font thương hiệu Locaith AI",
             "Inter — trung tính, gọn",
-            "Font hệ thống (Segoe UI / SF / Roboto)"
+            "Font hệ thống (Segoe UI / SF / Roboto) — giống VS Code và Claude Code (mặc định)"
           ],
-          "default": "be-vietnam-pro",
+          "default": "system",
           "markdownDescription": "%cfg.fontFamily%"
         },
         "locaithAgent.ui.fontSize": {
@@ -334,9 +334,9 @@
           ],
           "enumDescriptions": [
             "JetBrains Mono (hỗ trợ đủ dấu tiếng Việt)",
-            "Dùng font của trình soạn thảo"
+            "Dùng font của trình soạn thảo (mặc định)"
           ],
-          "default": "jetbrains-mono",
+          "default": "editor",
           "markdownDescription": "%cfg.codeFont%"
         },
         "locaithAgent.ui.showThinking": {

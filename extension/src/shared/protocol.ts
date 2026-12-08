@@ -1363,10 +1363,11 @@ export const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 
 export const DEFAULT_UI_SETTINGS: UiSettings = {
   language: 'vi',
-  fontFamily: 'be-vietnam-pro',
+  // (0.7.27) mặc định theo hệ thống như Claude Code (anh duyệt 08/12/2026): phông giao diện của VS Code (Segoe UI / SF / Roboto) và phông của trình soạn thảo cho mã
+  fontFamily: 'system',
   fontSize: 14,
   lineHeight: 1.65,
-  codeFont: 'jetbrains-mono',
+  codeFont: 'editor',
   showThinking: true,
   workingCharacters: true,
   htmlOpenIn: 'browser',

@@ -24,7 +24,7 @@ const EDITOR_CODE_STACK = "var(--vscode-editor-font-family, Consolas, 'Courier N
 
 export function applyUiSettings(s: UiSettings, root: HTMLElement = document.documentElement): void {
   const style = root.style;
-  style.setProperty('--nd-font-ui', FONT_STACKS[s.fontFamily] ?? FONT_STACKS['be-vietnam-pro']);
+  style.setProperty('--nd-font-ui', FONT_STACKS[s.fontFamily] ?? FONT_STACKS.system);
   style.setProperty('--nd-font-code', s.codeFont === 'editor' ? EDITOR_CODE_STACK : CODE_STACK);
   style.setProperty('--nd-font-size', `${s.fontSize}px`);
   style.setProperty('--nd-font-scale', String(FONT_SCALE[s.fontFamily] ?? 1));
