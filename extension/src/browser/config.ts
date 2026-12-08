@@ -5,7 +5,7 @@
 
 import { DEFAULT_ENGINE_SETTINGS, type EngineSettings } from '../core/engine/types';
 import type { CustomProviderConfig } from '../core/providers/registry';
-import { EMPTY_RATING, addComment, countRatingSend, denyRating, markRated, markSent, sanitizeRating, submitStars, type RatingKind, type RatingState } from './rating';
+import { EMPTY_RATING, addDetail, countRatingSend, giveThumb, markSent, sanitizeRating, type RatingPending, type RatingState } from './rating';
 import { isAllowedBaseUrl } from '../shared/baseUrl';
 import { addPrompt, sanitizeHistory } from '../shared/promptHistory';
 import {
@@ -20,7 +20,7 @@ import {
 import type { KeyValueStore } from './kv';
 
 const KEY = 'nd.config';
-/** Trạng thái lời mời đánh giá — khoá riêng, xem BrowserConfig.rating(). */
+/** Trạng thái góp ý 👍/👎 (và hàng chờ gửi) — khoá riêng, xem BrowserConfig.rating(). Tên khoá giữ từ thời dải chấm sao (≤ 0.7.23). */
 const RATING_KEY = 'nd.rating';
 /** (0.7.4) Lịch sử các tin đã gõ (↑/↓ ở ô nhập) — khoá riêng, xem BrowserConfig.promptHistory(). */
 const HISTORY_KEY = 'nd.promptHistory';
@@ -244,65 +244,60 @@ export class BrowserConfig {
     await this.save();
   }
 
-  // ── Lời mời đánh giá (Chrome Web Store) ──────────────────────────────────────
-  // Khoá riêng, KHÔNG nằm trong `nd.config`: đổi cấu hình (hoặc cấu hình hỏng) không được làm mất trạng thái
-  // "đã tắt lời mời", nếu không người dùng sẽ bị hỏi lại mãi.
+  // ── Góp ý cho Locaith: 👍/👎 dưới mỗi câu trả lời (0.7.24) ──────────────────────
+  // Khoá riêng, KHÔNG nằm trong `nd.config`: đổi cấu hình (hoặc cấu hình hỏng) không được làm mất góp ý đang chờ gửi
+  // hay trạng thái các nút đã chấm. Ghi TUẦN TỰ: hai lần chấm liền tay (hai câu trả lời khác nhau) không được ghi đè nhau.
 
   private ratingCache: RatingState = { ...EMPTY_RATING };
   private ratingLoaded = false;
+  private ratingChain: Promise<unknown> = Promise.resolve();
 
   async rating(): Promise<RatingState> {
+    await this.ratingChain; // đọc SAU các lần ghi đang chạy (chuỗi này không bao giờ bị từ chối)
+    return { ...(await this.loadRating()) };
+  }
+
+  private async loadRating(): Promise<RatingState> {
     if (!this.ratingLoaded) {
       this.ratingCache = sanitizeRating(await this.kv.get(RATING_KEY));
       this.ratingLoaded = true;
     }
-    return { ...this.ratingCache };
+    return this.ratingCache;
   }
 
-  private async saveRating(next: RatingState): Promise<void> {
-    this.ratingCache = next;
-    this.ratingLoaded = true;
-    await this.kv.set(RATING_KEY, next);
+  /** Đổi trạng thái theo hàm thuần `fn`, lần lượt sau các lần đổi khác; không đổi gì thì không ghi. Trả về trạng thái mới. */
+  private updateRating(fn: (s: RatingState) => RatingState): Promise<RatingState> {
+    const run = this.ratingChain.then(async () => {
+      const cur = await this.loadRating();
+      const next = fn(cur);
+      if (next !== cur) {
+        this.ratingCache = next;
+        await this.kv.set(RATING_KEY, next);
+      }
+      return { ...next };
+    });
+    this.ratingChain = run.catch(() => undefined);
+    return run;
   }
 
-  /** Ghi nhận một tin người dùng gửi (chỉ tin thật). */
+  /** Ghi nhận một tin người dùng gửi (chỉ tin thật) — số này đi kèm góp ý. */
   async countSend(): Promise<RatingState> {
-    const next = countRatingSend(await this.rating());
-    await this.saveRating(next);
-    return next;
+    return this.updateRating(countRatingSend);
   }
 
-  async dismissRating(): Promise<RatingState> {
-    const next = denyRating(await this.rating());
-    await this.saveRating(next);
-    return next;
+  /** Người dùng chạm 👍/👎 dưới câu trả lời `id`: nhớ ngay và xếp hàng gửi về Locaith (chạm lại đúng nút cũ thì không đổi gì). */
+  async giveThumb(id: string, thumb: 'up' | 'down', model?: string): Promise<RatingState> {
+    return this.updateRating((s) => giveThumb(s, id, thumb, model));
   }
 
-  async markRatingOpened(): Promise<RatingState> {
-    const next = markRated(await this.rating());
-    await this.saveRating(next);
-    return next;
+  /** Góp ý chi tiết (tuỳ chọn) cho câu trả lời đã chấm: lý do sau 👎 và/hoặc vài chữ. */
+  async addFeedbackDetail(id: string, detail: { reason?: unknown; text?: unknown }, model?: string): Promise<RatingState> {
+    return this.updateRating((s) => addDetail(s, id, detail, model));
   }
 
-  /** Người dùng chạm một ngôi sao: ghi nhận ngay (không mời lại) và xếp hàng gửi về Locaith. */
-  async submitRating(stars: number): Promise<RatingState> {
-    const next = submitStars(await this.rating(), stars);
-    await this.saveRating(next);
-    return next;
-  }
-
-  /** Nhận xét bằng chữ (tuỳ chọn) đi kèm số sao đã chấm. */
-  async addRatingComment(text: string): Promise<RatingState> {
-    const next = addComment(await this.rating(), text);
-    await this.saveRating(next);
-    return next;
-  }
-
-  /** Đã gửi xong (hoặc máy chủ từ chối hẳn) thứ đầu hàng thuộc loại `kind`. */
-  async markRatingSent(kind: RatingKind): Promise<RatingState> {
-    const next = markSent(await this.rating(), kind);
-    await this.saveRating(next);
-    return next;
+  /** Đã gửi xong (hoặc máy chủ từ chối hẳn) mục `item` của hàng chờ. */
+  async markRatingSent(item: Pick<RatingPending, 'kind' | 'at'>): Promise<RatingState> {
+    return this.updateRating((s) => markSent(s, item));
   }
 
   // ── (0.7.4) Lịch sử các tin đã gõ — phím ↑/↓ ở ô nhập ─────────────────────────

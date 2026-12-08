@@ -56,21 +56,21 @@ afterAll(() => {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-describe('đánh giá một chạm: điểm gửi và thông báo đồng ý phải khớp nhau', () => {
-  it('gói thật có máy chủ gửi đánh giá trong host_permissions và thông báo đồng ý nhắc tới việc chấm sao', () => {
+describe('(0.7.24) góp ý 👍/👎: điểm gửi và thông báo đồng ý phải khớp nhau', () => {
+  it('gói thật có máy chủ nhận góp ý trong host_permissions và thông báo đồng ý nhắc tới việc bấm 👍/👎 (kèm tên mô hình)', () => {
     const { passed } = verifyBrowserPackage(good, { root: ROOT });
-    expect(passed).toContain('host_permissions có https://studio-api.locaith.com/* (điểm gửi đánh giá một chạm)');
-    expect(passed).toContain('thông báo đồng ý nói việc chấm sao được gửi tới Locaith');
+    expect(passed).toContain('host_permissions có https://studio-api.locaith.com/* (điểm gửi góp ý 👍/👎)');
+    expect(passed).toContain('thông báo đồng ý nói việc bấm 👍/👎 (kèm tên mô hình) được gửi tới Locaith');
   });
 
-  it('thiếu host_permissions của máy chủ nhận đánh giá → bị chặn (nếu không mọi lần chạm sao đều lỗi CORS âm thầm)', () => {
+  it('thiếu host_permissions của máy chủ nhận góp ý → bị chặn (nếu không mọi lần bấm 👍/👎 đều lỗi CORS âm thầm)', () => {
     const dir = mutated((d) => editManifest(d, (m) => void (m.host_permissions = (m.host_permissions as string[]).filter((h) => !h.includes('studio-api.locaith.com')))));
     expect(() => verifyBrowserPackage(dir, { root: ROOT })).toThrow(/host_permissions có https:\/\/studio-api\.locaith\.com\/\*/);
   });
 
-  it('thông báo đồng ý không còn nhắc việc gửi sao về Locaith → bị chặn', () => {
-    const dir = mutated((d) => edit(d, 'store-consent.js', (s) => s.replace(/If YOU tap a star[^']*/, '').replace(/Nếu BẠN tự chạm một ngôi sao[^']*/, '')));
-    expect(() => verifyBrowserPackage(dir, { root: ROOT })).toThrow(/thông báo đồng ý nói việc chấm sao/);
+  it('thông báo đồng ý không còn nhắc việc gửi 👍/👎 về Locaith → bị chặn', () => {
+    const dir = mutated((d) => edit(d, 'store-consent.js', (s) => s.replace(/If YOU press 👍 or 👎[^']*/, '').replace(/Nếu BẠN tự bấm nút 👍 hoặc 👎[^']*/, '')));
+    expect(() => verifyBrowserPackage(dir, { root: ROOT })).toThrow(/thông báo đồng ý nói việc bấm 👍\/👎/);
   });
 });
 
@@ -91,7 +91,7 @@ describe('(0.7.10) mô hình Locaith trong bản trình duyệt: cổng, thông 
   });
 
   it('thông báo đồng ý không nhắc việc dùng mô hình Locaith gửi nội dung tới Locaith → bị chặn', () => {
-    const dir = mutated((d) => edit(d, 'store-consent.js', (s) => s.replace(/Nếu BẠN chọn kết nối tài khoản Locaith[^']*?(?=Nếu BẠN tự chạm)/, '').replace(/If YOU choose to connect a Locaith account[^']*?(?=If YOU tap)/, '')));
+    const dir = mutated((d) => edit(d, 'store-consent.js', (s) => s.replace(/Nếu BẠN chọn kết nối tài khoản Locaith[^']*?(?=Nếu BẠN tự bấm nút)/, '').replace(/If YOU choose to connect a Locaith account[^']*?(?=If YOU press)/, '')));
     expect(() => verifyBrowserPackage(dir, { root: ROOT })).toThrow(/thông báo đồng ý nói việc dùng mô hình Locaith/);
   });
 

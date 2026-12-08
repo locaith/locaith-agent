@@ -182,7 +182,7 @@ async function main(): Promise<void> {
     locaith: consent,
     link: chromeLinkHost(), // (0.7.12) cầu nối VS Code: công tắc trong Cài đặt, engine ở dịch vụ nền (link/linkSw.ts)
     extractDocument,
-    // Đánh giá một chạm gửi về Locaith (xem rating.ts); host_permissions của manifest cho phép máy chủ này.
+    // Góp ý 👍/👎 dưới mỗi câu trả lời gửi về Locaith (xem rating.ts); host_permissions của manifest cho phép máy chủ này.
     sendFeedback: (payload) => postRating(payload),
     lastSession: {
       get: async () => sessionKv.get<string>(lastSessionKey),

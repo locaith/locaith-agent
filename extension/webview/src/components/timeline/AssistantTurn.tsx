@@ -1,6 +1,6 @@
 import type { VNode } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AssistantItem, CompactInfo, NoticeItem, NoticeLink } from '../../../../src/shared/protocol';
+import type { AssistantItem, CompactInfo, FeedbackThumb, NoticeItem, NoticeLink } from '../../../../src/shared/protocol';
 import { openExternalLink } from '../../externalLink';
 import { useApp } from '../../ctx';
 import { formatCompact } from '../../format';
@@ -23,6 +23,7 @@ import { AgentRow } from './AgentRow';
 import { ArtifactCard } from './ArtifactCard';
 import { CollapseFoot } from './CollapseFoot';
 import { CompactRow } from './CompactRow';
+import { FeedbackForm } from './FeedbackForm';
 import { PermissionCard } from './PermissionCard';
 import { RunHead, StatusDot } from './RunHead';
 import { Stamp } from './TimeMarks';
@@ -111,11 +112,34 @@ function WorkingIndicator({ empty, blocks, turnId }: { empty: boolean; blocks: r
   );
 }
 
-function TurnFooter({ item, isLast }: { item: AssistantItem; isLast: boolean }) {
-  const { t, lang } = useApp();
+function TurnFooter({ item, isLast, feedback }: { item: AssistantItem; isLast: boolean; feedback?: FeedbackThumb }) {
+  const { t, lang, platform } = useApp();
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // (0.7.24, bản trình duyệt) 👍/👎 như Claude: chạm là gửi ngay (host ghi nhận rồi tô đặc nút), rồi mở ô góp ý tuỳ chọn ngay dưới.
+  const canRate = platform === 'browser';
+  const [form, setForm] = useState<FeedbackThumb | null>(null);
+  const rate = (thumb: FeedbackThumb) => {
+    if (feedback !== thumb) post({ type: 'message_feedback', id: item.id, thumb });
+    setForm(thumb);
+  };
+  const thumbBtn = (thumb: FeedbackThumb) => {
+    const label = t(thumb === 'up' ? 'fb.up' : 'fb.down');
+    return (
+      <button
+        type="button"
+        class={cx('turn-action', 'fb-thumb', feedback === thumb && 'is-on')}
+        onClick={() => rate(thumb)}
+        aria-pressed={feedback === thumb}
+        aria-label={label}
+        title={label}
+        data-testid={`feedback-${thumb}`}
+      >
+        <Icon name={thumb === 'up' ? 'thumb-up' : 'thumb-down'} size={14} />
+      </button>
+    );
+  };
 
   const text = useMemo(() => turnPlainText(item), [item.blocks]);
   const u = item.usage;
@@ -130,29 +154,34 @@ function TurnFooter({ item, isLast }: { item: AssistantItem; isLast: boolean }) 
   };
 
   return (
-    <div class="turn-footer">
-      {item.stopReason === 'aborted' && <span class="turn-note">{t('turn.stopped')}</span>}
-      {item.stopReason === 'max_tokens' && <span class="turn-note is-warn">{t('turn.maxTokens')}</span>}
-      <span class="turn-spacer" />
-      {u && (u.inputTokens > 0 || u.outputTokens > 0) && (
-        <span class="turn-usage" title={`${item.provider} · ${item.model}`}>
-          {t('turn.usage', { in: formatCompact(u.inputTokens, lang), out: formatCompact(u.outputTokens, lang) })}
-          {u.reasoningTokens ? ` · ${t('turn.usageThink', { n: formatCompact(u.reasoningTokens, lang) })}` : ''}
-        </span>
-      )}
-      {text && (
-        <button type="button" class="turn-action" onClick={doCopy} aria-label={t('turn.copy')} title={t('turn.copy')}>
-          <Icon name={copied ? 'check' : 'copy'} size={14} />
-          {copied && <span>{t('turn.copied')}</span>}
-        </button>
-      )}
-      {isLast && !hasErrorNotice && (item.stopReason === 'aborted' || item.stopReason === 'error') && (
-        <button type="button" class="turn-action" onClick={() => post({ type: 'retry' })} title={t('turn.retry')} aria-label={t('turn.retry')}>
-          <Icon name="refresh" size={14} />
-          <span>{t('turn.retry')}</span>
-        </button>
-      )}
-    </div>
+    <>
+      <div class={cx('turn-footer', isLast && 'is-last')}>
+        {item.stopReason === 'aborted' && <span class="turn-note">{t('turn.stopped')}</span>}
+        {item.stopReason === 'max_tokens' && <span class="turn-note is-warn">{t('turn.maxTokens')}</span>}
+        <span class="turn-spacer" />
+        {u && (u.inputTokens > 0 || u.outputTokens > 0) && (
+          <span class="turn-usage" title={`${item.provider} · ${item.model}`}>
+            {t('turn.usage', { in: formatCompact(u.inputTokens, lang), out: formatCompact(u.outputTokens, lang) })}
+            {u.reasoningTokens ? ` · ${t('turn.usageThink', { n: formatCompact(u.reasoningTokens, lang) })}` : ''}
+          </span>
+        )}
+        {text && (
+          <button type="button" class="turn-action" onClick={doCopy} aria-label={t('turn.copy')} title={t('turn.copy')}>
+            <Icon name={copied ? 'check' : 'copy'} size={14} />
+            {copied && <span>{t('turn.copied')}</span>}
+          </button>
+        )}
+        {isLast && !hasErrorNotice && (item.stopReason === 'aborted' || item.stopReason === 'error') && (
+          <button type="button" class="turn-action" onClick={() => post({ type: 'retry' })} title={t('turn.retry')} aria-label={t('turn.retry')}>
+            <Icon name="refresh" size={14} />
+            <span>{t('turn.retry')}</span>
+          </button>
+        )}
+        {canRate && thumbBtn('up')}
+        {canRate && thumbBtn('down')}
+      </div>
+      {canRate && form && <FeedbackForm id={item.id} thumb={form} onClose={() => setForm(null)} />}
+    </>
   );
 }
 
@@ -224,7 +253,7 @@ function ActivityRun({ segs, live, render }: { segs: Segment[]; live: boolean; r
   );
 }
 
-function AssistantTurnView({ item, live, isLast }: { item: AssistantItem; live: boolean; isLast: boolean }) {
+function AssistantTurnView({ item, live, isLast, feedback }: { item: AssistantItem; live: boolean; isLast: boolean; feedback?: FeedbackThumb }) {
   const { t, settings, platform } = useApp();
   const [workOpen, setWorkOpen] = useState(false);
   const segments = useMemo(
@@ -310,7 +339,7 @@ function AssistantTurnView({ item, live, isLast }: { item: AssistantItem; live: 
         )
       )}
       {live && needsWorkingIndicator(item.blocks) && <WorkingIndicator empty={item.blocks.length === 0} blocks={item.blocks} turnId={item.id} />}
-      {item.done && <TurnFooter item={item} isLast={isLast} />}
+      {item.done && <TurnFooter item={item} isLast={isLast} feedback={feedback} />}
     </section>
   );
 }

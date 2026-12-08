@@ -47,6 +47,8 @@ export type IconName =
   | 'download'
   | 'upload'
   | 'store'
+  | 'thumb-up'
+  | 'thumb-down'
   | 'plug'
   | 'bot'
   | 'network'

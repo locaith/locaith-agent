@@ -112,7 +112,7 @@ export function ChatView({ view, hasAnyKey }: { view: ViewState; hasAnyKey: bool
                 item.kind === 'user' ? (
                   <UserMessage item={item} canEdit={i === lastUserIdx && !view.running} busy={view.running} />
                 ) : item.kind === 'assistant' ? (
-                  <AssistantTurn item={item} live={view.running && !item.done && i === lastAssistantIdx} isLast={isLast} />
+                  <AssistantTurn item={item} live={view.running && !item.done && i === lastAssistantIdx} isLast={isLast} feedback={view.feedback?.[item.id]} />
                 ) : (
                   <StandaloneNotice item={item} canRetry={isLast && !view.running} />
                 );

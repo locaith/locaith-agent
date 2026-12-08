@@ -25,6 +25,19 @@ const SHAPES: Record<IconName, VNode> = {
       <path d="M10 20v-4h4v4" />
     </>
   ),
+  // (0.7.24) Góp ý dưới câu trả lời: cổ tay + bàn tay là hai hình KÍN để tô đặc khi đã chọn (CSS `.fb-thumb.is-on`).
+  'thumb-up': (
+    <>
+      <path d="M3 10h4v10H3z" />
+      <path d="M7 10l4-6.5c.6-1 2.2-.6 2.2.6V10h5.3a2 2 0 0 1 2 2.4l-1.4 6a2 2 0 0 1-1.9 1.6H7z" />
+    </>
+  ),
+  'thumb-down': (
+    <>
+      <path d="M3 14h4V4H3z" />
+      <path d="M7 14l4 6.5c.6 1 2.2.6 2.2-.6V14h5.3a2 2 0 0 0 2-2.4l-1.4-6a2 2 0 0 0-1.9-1.6H7z" />
+    </>
+  ),
   plug: (
     <>
       <path d="M9 2v6M15 2v6" />

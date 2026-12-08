@@ -68,7 +68,7 @@ function manifest() {
     background: { service_worker: 'background.js' },
     // `alarms`: nhịp 30 giây dựng lại vòng hỏi của cầu nối VS Code khi dịch vụ nền bị trình duyệt tắt (src/browser/link/linkSw.ts); không có cảnh báo quyền.
     permissions: ['sidePanel', 'storage', 'unlimitedStorage', 'scripting', 'activeTab', 'contextMenus', 'tabGroups', 'alarms'],
-    // PROVIDER_HOSTS: nhà cung cấp AI + tìm web. SERVICE_HOSTS: gửi đánh giá một chạm (POST /api/feedback) và — chỉ khi người dùng kết nối tài khoản Locaith — cổng mô hình Locaith (/api/llm/v1).
+    // PROVIDER_HOSTS: nhà cung cấp AI + tìm web. SERVICE_HOSTS: gửi góp ý 👍/👎 (POST /api/feedback) và — chỉ khi người dùng kết nối tài khoản Locaith — cổng mô hình Locaith (/api/llm/v1).
     host_permissions: [...PROVIDER_HOSTS, ...SERVICE_HOSTS],
     // Quyền đọc/điều khiển mọi trang xin lúc chạy, khi người dùng bấm nút trong Cài đặt (có thể rút lại bất cứ lúc nào).
     // identity: chỉ xin khi người dùng bấm "Đăng nhập" (OAuth) — cần để mở cửa sổ đăng nhập do trình duyệt quản lý.

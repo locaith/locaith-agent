@@ -38,7 +38,7 @@ import type {
   WebviewMessage,
 } from '../shared/protocol';
 import { PERMISSION_MODES, THINKING_LEVELS } from '../shared/protocol';
-import { RATING_COMMENT_MAX, RATING_URL, buildRatingPayload, shouldAskRating, type RatingPayload, type RatingState } from './rating';
+import { RATING_URL, buildRatingPayload, givenMap, type RatingPayload, type RatingState } from './rating';
 import type { RatingSendResult } from './ratingSend';
 import { backupFileName, makeBackup } from '../shared/sessionBackup';
 import type { BaseSessionStore } from '../shared/sessionStore';
@@ -100,7 +100,7 @@ export interface BrowserControllerDeps {
    * (0.7.12) Cầu nối VS Code: công tắc + danh sách trang đã cho phép (service worker giữ trạng thái — xem src/browser/link/linkSw.ts). Vắng = không có phần «Kết nối với ứng dụng trên máy» trong Cài đặt.
    */
   link?: BrowserLinkHost;
-  /** Gửi một đánh giá về Locaith (mặc định ở panel.tsx = `postRating`). Bỏ trống = không gửi gì (kiểm thử / chạy không mạng): đánh giá vẫn được ghi nhận và chờ gửi. */
+  /** Gửi một góp ý (👍/👎, góp ý chi tiết) về Locaith (mặc định ở panel.tsx = `postRating`). Bỏ trống = không gửi gì (kiểm thử / chạy không mạng): góp ý vẫn được ghi nhận và chờ gửi. */
   sendFeedback?: (payload: RatingPayload) => Promise<RatingSendResult>;
 }
 
@@ -206,9 +206,10 @@ export class BrowserController {
   private abort: AbortController | null = null;
   /** Đang trong giai đoạn chuẩn bị của send() (trước khi `running` bật). */
   private starting = false;
-  /** Lời cảm ơn đang hiện sau khi người dùng chạm sao (không lưu: tắt khung là hết). */
-  private ratingThanks: { stars: number } | null = null;
+  /** Lượt gửi góp ý đang chạy (không chạy chồng hai lần). */
   private ratingFlush: Promise<void> | null = null;
+  /** Có góp ý mới xếp hàng trong lúc đang gửi (vd. bấm 👍 rồi đổi ngay sang 👎): gửi xong lượt này thì chạy thêm một lượt. */
+  private ratingAgain = false;
   private readonly waiters = new Map<string, (d: PermissionDecision) => void>();
   private readonly host: BrowserToolHost;
   private readonly registry: ToolRegistry;
@@ -438,6 +439,8 @@ export class BrowserController {
       screen: 'chat',
       platform: 'browser',
       browser: this.browserState(),
+      // (0.7.24) 👍/👎 đã chấm dùng chung cho mọi cuộc trò chuyện: đổi cuộc thì giữ nguyên bảng.
+      feedback: this.view?.feedback ?? {},
       ...(this.d.account ? { account: this.d.account.view() } : {}),
       ...(this.d.locaith ? { locaith: this.locaithView() } : {}),
       ...(this.linkView ? { vscodeLink: this.linkView } : {}),
@@ -508,8 +511,8 @@ export class BrowserController {
       context: this.contextInfo(),
       screen: screen ?? 'chat',
       browser: this.browserState(tabs, siteAccess),
-      // Lời mời đánh giá: đã đủ điều kiện từ lần dùng trước thì hiện ngay khi mở lại khung chat.
-      rating: shouldAskRating(rating) ? { sends: rating.sends } : undefined,
+      // (0.7.24) 👍/👎 đã chấm ở các lần trước: nút giữ trạng thái khi mở lại khung chat.
+      feedback: givenMap(rating),
       ...(this.d.account ? { account: this.d.account.view() } : {}),
       ...(this.d.locaith ? { locaith: this.locaithView() } : {}),
       ...(this.linkView ? { vscodeLink: this.linkView } : {}),
@@ -911,38 +914,26 @@ export class BrowserController {
         if (/^https?:\/\//i.test(u)) await openExternalOnce(u, (x) => this.d.api.openExternal(x)); // (lane:customer-bugs) chống nảy đúp
         return;
       }
-      case 'rating_submit': {
-        // Chạm một sao = GỬI NGAY về Locaith (không mở trang nào, không bắt viết gì). Ghi nhận trước, gửi sau: mất mạng thì chờ lần mở khung kế tiếp.
-        const stars = m.stars;
-        if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) return;
-        await this.d.config.submitRating(stars);
-        this.ratingThanks = { stars };
-        await this.syncRating();
+      case 'message_feedback': {
+        // (0.7.24) 👍/👎 dưới một câu trả lời — như Claude. Chạm = ghi nhận và GỬI NGAY về Locaith (không mở trang nào, không bắt viết gì);
+        // ghi trước, gửi sau: mất mạng thì gửi bù ở lần mở khung kế tiếp. Chỉ nhận id của câu trả lời đang hiện (id lạ bỏ qua).
+        const item = this.assistantItem(m.id);
+        if (!item || (m.thumb !== 'up' && m.thumb !== 'down')) return;
+        this.showFeedback(await this.d.config.giveThumb(item.id, m.thumb, item.model));
         await this.flushRating();
         return;
       }
-      case 'rating_comment': {
-        // Nhận xét bằng chữ là TUỲ CHỌN và chỉ có sau khi đã chấm sao.
-        const text = typeof m.text === 'string' ? m.text.trim().slice(0, RATING_COMMENT_MAX) : '';
-        if (!text || !this.ratingThanks) return;
-        await this.d.config.addRatingComment(text);
+      case 'message_feedback_detail': {
+        // Góp ý chi tiết là TUỲ CHỌN và chỉ có sau khi đã chấm câu đó (lý do chỉ có nghĩa sau 👎; rating.ts kiểm và cắt độ dài).
+        const item = this.assistantItem(m.id);
+        if (!item) return;
+        await this.d.config.addFeedbackDetail(item.id, { reason: m.reason, text: m.text }, item.model);
         await this.flushRating();
         return;
       }
-      case 'rating_close':
-        this.ratingThanks = null;
-        await this.syncRating();
-        return;
       case 'rating_rate':
-        // Lựa chọn THÊM (nút riêng ở lời cảm ơn): đánh giá công khai trên Chrome Web Store — mở đúng trang rồi thôi hỏi.
-        await this.d.config.markRatingOpened();
-        this.ratingThanks = null;
-        await this.syncRating();
+        // Lối cố định ở Cài đặt: trang đánh giá CÔNG KHAI trên Chrome Web Store — người dùng tự viết ở đó (không ai gửi thay được).
         await this.d.api.openExternal(RATING_URL[this.lang]).catch(() => undefined);
-        return;
-      case 'rating_dismiss':
-        await this.d.config.dismissRating();
-        await this.syncRating();
         return;
       case 'slash':
         void this.d.config.addPromptHistory(`/${String(m.command ?? '').replace(/^\//, '')}${m.args ? ` ${m.args}` : ''}`);
@@ -1017,52 +1008,67 @@ export class BrowserController {
     if (this.busy) return this.busyToast(); // kiểm tra lại: `await` ở trên có thể để tin khác chen vào
     this.starting = true;
     try {
-      // Đếm lượt dùng THẬT (không đếm lần mở khung chat, không đếm lệnh gạch chéo) để mời đánh giá đúng lúc.
-      const rating = await this.d.config.countSend();
-      await this.syncRating(rating);
+      // Đếm lượt dùng THẬT (không đếm lần mở khung chat, không đếm lệnh gạch chéo) — số này đi kèm góp ý 👍/👎.
+      await this.d.config.countSend();
       await this.sendUnlocked(text, rawText, attachments);
     } finally {
       this.starting = false;
     }
   }
 
-  /** Hiện/ẩn dải mời đánh giá theo trạng thái đã lưu (chỉ bản trình duyệt). */
-  private async syncRating(state?: RatingState): Promise<void> {
-    const s = state ?? (await this.d.config.rating());
-    const thanks = this.ratingThanks;
-    // Đang cảm ơn: giữ dải để báo «đã gửi» hay «sẽ gửi khi có mạng»; còn lại thì theo luật mời đánh giá.
-    const sentStars = !(s.pending ?? []).some((p) => p.kind === 'stars');
-    const next = thanks ? { sends: s.sends, picked: thanks.stars, sent: sentStars } : shouldAskRating(s) ? { sends: s.sends } : undefined;
-    if (JSON.stringify(this.view.rating ?? null) === JSON.stringify(next ?? null)) return;
-    this.view = { ...this.view, ...(next ? { rating: next } : { rating: undefined }) };
-    this.patch({ rating: next });
+  /** Câu trả lời đang hiện có id này (ở cuộc đang chạy hoặc cuộc đang xem) — để biết mô hình nào đã viết, và bỏ qua id lạ. */
+  private assistantItem(id: unknown): Extract<TItem, { kind: 'assistant' }> | undefined {
+    if (typeof id !== 'string' || !id) return undefined;
+    const find = (list: readonly TItem[] | undefined) => list?.find((x): x is Extract<TItem, { kind: 'assistant' }> => x.kind === 'assistant' && x.id === id);
+    return find(this.view.transcript) ?? find(this.viewed?.transcript);
   }
 
   /**
-   * Gửi các đánh giá đang chờ về Locaith (tuần tự, tối đa vài mục). Lỗi tạm → giữ lại để lần mở khung sau thử tiếp; máy chủ từ chối hẳn → bỏ.
+   * Đưa bảng 👍/👎 mới lên giao diện. Bảng dùng chung cho mọi cuộc trò chuyện nên đẩy CẢ khi đang xem một cuộc khác
+   * (patch() thường im lặng lúc đó): người dùng vừa chấm câu trả lời của chính cuộc đang xem.
+   */
+  private showFeedback(s: RatingState): void {
+    const feedback = givenMap(s);
+    if (JSON.stringify(this.view.feedback ?? {}) === JSON.stringify(feedback)) return;
+    this.view = { ...this.view, feedback };
+    this.post({ type: 'patch', patch: { feedback } });
+  }
+
+  /**
+   * Gửi các góp ý đang chờ về Locaith (tuần tự, tối đa vài mục một lượt). Lỗi tạm → giữ lại để lần mở khung sau thử tiếp; máy chủ từ chối hẳn → bỏ.
    * Không bao giờ ném lỗi và không chạy chồng hai lần.
    */
   private flushRating(): Promise<void> {
     const send = this.d.sendFeedback;
     if (!send) return Promise.resolve();
-    if (this.ratingFlush) return this.ratingFlush;
+    if (this.ratingFlush) {
+      this.ratingAgain = true;
+      return this.ratingFlush;
+    }
     const run = (async () => {
+      let stalled = false;
       try {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 6; i++) {
           const s = await this.d.config.rating();
           const p = s.pending?.[0];
           if (!p) break;
           const ctx = { version: this.d.version, lang: this.lang, sends: s.sends, browser: /\bEdg\//.test(globalThis.navigator?.userAgent ?? '') ? ('edge' as const) : ('chrome' as const) };
           const res = await send(buildRatingPayload(p, ctx)).catch(() => 'retry' as const);
-          if (res === 'retry') break;
-          await this.d.config.markRatingSent(p.kind);
+          if (res === 'retry') {
+            stalled = true;
+            break;
+          }
+          await this.d.config.markRatingSent(p);
         }
       } catch (err) {
-        this.d.logger.log('warn', `Gửi đánh giá: ${err instanceof Error ? err.message : String(err)}`);
+        stalled = true;
+        this.d.logger.log('warn', `Gửi góp ý: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         this.ratingFlush = null;
-        await this.syncRating().catch(() => undefined);
       }
+      const again = this.ratingAgain;
+      this.ratingAgain = false;
+      if (again && !stalled && !this.disposed) await this.flushRating();
     })();
     this.ratingFlush = run;
     return run;

@@ -1049,11 +1049,17 @@ export interface ViewState {
   // ── (lane:instructions-memory) ──
   // ── (lane:tools-parity) ──
   /**
-   * Lời mời đánh giá (chỉ bản trình duyệt, chỉ hiện sau vài lần dùng). Chạm một sao là gửi NGAY về Locaith:
-   * `picked` = số sao vừa chọn (dải chuyển sang «Cảm ơn…»), `sent` = đã tới Locaith (false = đang gửi / sẽ gửi khi có mạng).
+   * (0.7.24, chỉ bản trình duyệt) 👍/👎 người dùng đã chấm cho từng câu trả lời, theo id của câu trả lời — như Claude.
+   * Vắng = bề mặt không có nút góp ý (VS Code).
    */
-  rating?: { sends: number; picked?: number; sent?: boolean };
+  feedback?: Record<string, FeedbackThumb>;
 }
+
+/** (0.7.24, bản trình duyệt) Góp ý cho một câu trả lời: 👍 hoặc 👎. */
+export type FeedbackThumb = 'up' | 'down';
+/** Lý do chọn được sau 👎 (nhãn ở i18n `fb.reason.*`). */
+export const FEEDBACK_REASONS = ['wrong', 'ignored', 'incomplete', 'bug', 'other'] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
 
 /** (lane:perm-rules) Một luật quyền đã nạp, kèm nguồn. */
 export interface PermissionRuleInfo {
@@ -1253,12 +1259,14 @@ export type WebviewMessage =
   | { type: 'vscode_link_toggle'; on: boolean }
   | { type: 'vscode_link_forget'; origin: string }
   | { type: 'vscode_link_refresh' }
-  /** Lời mời đánh giá: chạm sao = gửi ngay (`rating_submit`); nhận xét chữ tuỳ chọn (`rating_comment`); đóng lời cảm ơn; «Không hiện lại»; và đánh giá cả trên cửa hàng (`rating_rate`, lựa chọn thêm). */
-  | { type: 'rating_submit'; stars: number }
-  | { type: 'rating_comment'; text: string }
-  | { type: 'rating_close' }
+  /**
+   * (0.7.24, bản trình duyệt) Góp ý như Claude: 👍/👎 dưới mỗi câu trả lời (`message_feedback`, gửi ngay về Locaith), rồi góp ý chi tiết
+   * tuỳ chọn (`message_feedback_detail`: lý do sau 👎 và/hoặc vài chữ). `rating_rate` = lối cố định ở Cài đặt tới trang đánh giá công khai
+   * trên Chrome Web Store (người dùng tự viết ở đó).
+   */
+  | { type: 'message_feedback'; id: string; thumb: FeedbackThumb }
+  | { type: 'message_feedback_detail'; id: string; reason?: FeedbackReason; text?: string }
   | { type: 'rating_rate' }
-  | { type: 'rating_dismiss' }
   | { type: 'bio_auto_retry' }
   | { type: 'bio_auto_decline' }
   /** Ẩn dải Trí nhớ sinh học: việc cài/bật vẫn chạy ngầm (KHÔNG từ chối). */

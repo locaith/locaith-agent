@@ -1101,129 +1101,152 @@ describe('BrowserController — Thùng rác, sao lưu và khôi phục lịch s�
   });
 });
 
-describe('lời mời đánh giá Chrome Web Store', () => {
-  it('chỉ hiện sau 3 tin người dùng gửi, đếm được, và tắt thì không hiện lại', async () => {
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')]);
-    expect(r.view().rating).toBeUndefined();
-    await r.ctl.send('một', []);
-    await settle(r);
-    await r.ctl.send('hai', []);
-    await settle(r);
-    expect(r.view().rating).toBeUndefined(); // 2 tin: chưa đủ
-    await r.ctl.send('ba', []);
-    await settle(r);
-    expect(r.view().rating).toEqual({ sends: 3 });
-
-    await r.ctl.onMessage({ type: 'rating_dismiss' });
-    expect(r.view().rating).toBeUndefined();
-    expect((await r.config.rating()).deniedAt).toBeGreaterThan(0);
-
-    // Gửi thêm cũng không hiện lại (đã tắt hẳn).
-    await r.ctl.send('bốn', []);
-    await settle(r);
-    expect(r.view().rating).toBeUndefined();
-  });
-
-  it('bấm đánh giá: mở đúng trang Chrome Web Store và không hỏi lại', async () => {
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')]);
-    for (const m of ['một', 'hai', 'ba']) {
-      await r.ctl.send(m, []);
-      await settle(r);
-    }
-    expect(r.view().rating).toEqual({ sends: 3 });
-    const opened = r.api.calls.filter((c) => c.method === 'openExternal');
-    await r.ctl.onMessage({ type: 'rating_rate' });
-    expect((await r.config.rating()).ratedAt).toBeGreaterThan(0);
-    expect(r.view().rating).toBeUndefined();
-    expect(r.api.calls.filter((c) => c.method === 'openExternal').length).toBe(opened.length + 1);
-    expect(String((r.api.calls.filter((c) => c.method === 'openExternal').at(-1) as { arg?: string }).arg)).toContain('chromewebstore.google.com');
-  });
-
-  // ── Đánh giá MỘT CHẠM: chạm sao = gửi ngay về Locaith, không mở trang nào (người dùng đã chê bản cũ mở trang bắt viết đánh giá) ──
-  const threeSends = async (r: Rig) => {
-    for (const m of ['một', 'hai', 'ba']) {
-      await r.ctl.send(m, []);
-      await settle(r);
-    }
-  };
+describe('góp ý 👍/👎 dưới mỗi câu trả lời (như Claude) và lối tới trang đánh giá trên Chrome Web Store', () => {
   const openedCount = (r: Rig) => r.api.calls.filter((c) => c.method === 'openExternal').length;
+  const reply = (r: Rig) => {
+    const a = r.view().transcript.find((x) => x.kind === 'assistant');
+    if (!a) throw new Error('chưa có câu trả lời');
+    return a;
+  };
+  const oneTurn = async (r: Rig, text = 'Tóm tắt trang này') => {
+    await r.ctl.send(text, []);
+    await settle(r);
+  };
+  const drained = async (r: Rig) => {
+    for (let i = 0; i < 100 && (await r.config.rating()).pending; i++) await new Promise((res) => setTimeout(res, 10));
+  };
 
-  it('chạm một sao: GỬI NGAY, không mở trang nào; dải chuyển sang cảm ơn «đã gửi», đóng thì không hỏi lại', async () => {
+  it('chạm 👍: GỬI NGAY về Locaith (không mở trang nào), nút tô đặc; chạm lại không gửi trùng; đổi sang 👎 gửi lựa chọn mới', async () => {
     const sent: RatingPayload[] = [];
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), 'sent') });
-    await threeSends(r);
-    expect(r.view().rating).toEqual({ sends: 3 });
+    const r = await make([() => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), 'sent') });
+    await oneTurn(r);
+    const a = reply(r);
     const opened = openedCount(r);
 
-    await r.ctl.onMessage({ type: 'rating_submit', stars: 5 });
-    expect(openedCount(r)).toBe(opened); // KHÔNG mở trang đánh giá
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'up' });
+    expect(openedCount(r)).toBe(opened); // KHÔNG mở trang nào
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ rating: 5, message: 'Đánh giá tiện ích Chrome: 5★' });
+    expect(sent[0].message).toBe('👍 Câu trả lời tốt (tiện ích Chrome)');
+    expect(sent[0].rating).toBeUndefined(); // 👍/👎 không quy ra sao
     expect(sent[0].page).toContain('v9.9.9');
-    expect(r.view().rating).toEqual({ sends: 3, picked: 5, sent: true });
-    const saved = await r.config.rating();
-    expect(saved).toMatchObject({ stars: 5 });
-    expect(saved.ratedAt).toBeGreaterThan(0);
-    expect(saved.sentAt).toBeGreaterThan(0);
-    expect(saved.pending).toBeUndefined();
+    expect(sent[0].page).toContain('1 lượt dùng');
+    expect(sent[0].page).toContain(`mô hình ${a.model}`);
+    expect(sent[0].page).not.toMatch(/https?:|@|shop\.vn|Hoa Sen|Tóm tắt/); // không địa chỉ trang, không nội dung trò chuyện
+    expect(r.view().feedback).toEqual({ [a.id]: 'up' });
+    const patches = r.messages.filter((m): m is Extract<HostMessage, { type: 'patch' }> => m.type === 'patch' && 'feedback' in m.patch);
+    expect(patches.at(-1)?.patch.feedback).toEqual({ [a.id]: 'up' });
 
-    await r.ctl.onMessage({ type: 'rating_close' });
-    expect(r.view().rating).toBeUndefined();
-    await r.ctl.send('bốn', []).catch(() => undefined);
-    expect(r.view().rating).toBeUndefined(); // đã chấm: không mời lại
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'up' });
+    expect(sent).toHaveLength(1); // chạm lại đúng nút: không gửi trùng
+
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'down' });
+    expect(sent.map((p) => p.message)).toEqual(['👍 Câu trả lời tốt (tiện ích Chrome)', '👎 Câu trả lời chưa tốt (tiện ích Chrome)']);
+    expect(r.view().feedback).toEqual({ [a.id]: 'down' });
+    const saved = await r.config.rating();
+    expect(saved.given).toEqual([{ id: a.id, thumb: 'down', at: expect.any(Number) }]);
+    expect(saved.pending).toBeUndefined();
+    expect(saved.sentAt).toBeGreaterThan(0);
   });
 
-  it('mất mạng: vẫn ghi nhận ngay, báo «sẽ gửi khi có mạng», gửi bù ở lần mở khung sau; bị từ chối hẳn thì bỏ, không lặp mãi', async () => {
+  it('id lạ, id của tin người dùng, nút bậy: bỏ qua; góp ý chi tiết chỉ sau khi đã chấm, rỗng thì bỏ qua, có lý do + chữ thì gửi thành mục riêng', async () => {
+    const sent: RatingPayload[] = [];
+    const r = await make([() => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), 'sent') });
+    await oneTurn(r);
+    const a = reply(r);
+    const u = r.view().transcript.find((x) => x.kind === 'user');
+    await r.ctl.onMessage({ type: 'message_feedback', id: 'a_khong_co', thumb: 'up' });
+    await r.ctl.onMessage({ type: 'message_feedback', id: u?.id ?? 'u', thumb: 'up' });
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'meh' as unknown as 'up' });
+    await r.ctl.onMessage({ type: 'message_feedback_detail', id: a.id, reason: 'wrong', text: 'chưa chấm mà gửi chi tiết' });
+    expect(sent).toHaveLength(0);
+    expect(r.view().feedback).toEqual({});
+
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'down' });
+    await r.ctl.onMessage({ type: 'message_feedback_detail', id: a.id, reason: 'bậy' as unknown as 'wrong', text: '   ' });
+    await r.ctl.onMessage({ type: 'message_feedback_detail', id: a.id, reason: 'ignored', text: '  Không tóm tắt mà dịch  ' });
+    expect(sent.map((p) => p.message)).toEqual(['👎 Câu trả lời chưa tốt (tiện ích Chrome)', '👎 Góp ý thêm (tiện ích Chrome): Không làm đúng yêu cầu — Không tóm tắt mà dịch']);
+    expect(sent.every((p) => p.rating === undefined)).toBe(true);
+  });
+
+  it('mất mạng: vẫn ghi nhận ngay (nút tô đặc), gửi bù ở lần mở khung sau; máy chủ từ chối hẳn thì bỏ, không lặp mãi', async () => {
     let mode: RatingSendResult = 'retry';
     const sent: RatingPayload[] = [];
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), mode) });
-    await threeSends(r);
-    await r.ctl.onMessage({ type: 'rating_submit', stars: 4 });
-    expect(r.view().rating).toEqual({ sends: 3, picked: 4, sent: false });
+    const r = await make([() => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), mode) });
+    await oneTurn(r);
+    const a = reply(r);
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'down' });
+    expect(r.view().feedback).toEqual({ [a.id]: 'down' });
     expect((await r.config.rating()).pending).toHaveLength(1);
     expect(sent).toHaveLength(1);
 
-    await r.ctl.onMessage({ type: 'rating_close' });
     mode = 'sent';
     await r.ctl.sendInit(); // mở lại khung chat → gửi bù (chạy ngầm, không chặn việc hiện giao diện)
-    for (let i = 0; i < 100 && (await r.config.rating()).pending; i++) await new Promise((res) => setTimeout(res, 10));
+    await drained(r);
     expect(sent).toHaveLength(2);
     expect((await r.config.rating()).pending).toBeUndefined();
-    expect((await r.config.rating()).sentAt).toBeGreaterThan(0);
+    expect(r.view().feedback).toEqual({ [a.id]: 'down' }); // mở lại khung: nút vẫn giữ trạng thái
 
-    const r2 = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')], { sendFeedback: async () => 'drop' });
-    await threeSends(r2);
-    await r2.ctl.onMessage({ type: 'rating_submit', stars: 1 });
+    const r2 = await make([() => textTurn('ok')], { sendFeedback: async () => 'drop' });
+    await oneTurn(r2);
+    await r2.ctl.onMessage({ type: 'message_feedback', id: reply(r2).id, thumb: 'up' });
     expect((await r2.config.rating()).pending).toBeUndefined(); // máy chủ từ chối hẳn: không giữ lại
   });
 
-  it('nhận xét chữ là tuỳ chọn: chỉ sau khi chấm sao, gửi thành mục riêng; rỗng hoặc chưa chấm sao thì bỏ qua; số sao bậy thì bỏ qua', async () => {
+  it('bấm 👍 rồi đổi ngay sang 👎 trong lúc lần gửi đầu chưa xong: lựa chọn sau cùng vẫn được gửi ngay, không chờ lần mở sau', async () => {
     const sent: RatingPayload[] = [];
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')], { sendFeedback: async (p) => (sent.push(p), 'sent') });
-    await threeSends(r);
-    await r.ctl.onMessage({ type: 'rating_comment', text: 'nhận xét khi chưa chấm sao' });
-    for (const bad of [0, 6, 2.5, '3', null, undefined]) await r.ctl.onMessage({ type: 'rating_submit', stars: bad as unknown as number });
-    expect(sent).toHaveLength(0);
-    expect(r.view().rating).toEqual({ sends: 3 });
-
-    await r.ctl.onMessage({ type: 'rating_submit', stars: 2 });
-    await r.ctl.onMessage({ type: 'rating_comment', text: '   ' });
-    await r.ctl.onMessage({ type: 'rating_comment', text: '  Chưa đọc được tệp PDF  ' });
-    expect(sent.map((p) => p.message)).toEqual(['Đánh giá tiện ích Chrome: 2★', 'Nhận xét kèm đánh giá 2★ (tiện ích Chrome): Chưa đọc được tệp PDF']);
-    expect(sent.every((p) => p.rating === 2)).toBe(true);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((res) => (release = res));
+    const r = await make([() => textTurn('ok')], {
+      sendFeedback: async (p) => {
+        sent.push(p);
+        if (sent.length === 1) await gate;
+        return 'sent';
+      },
+    });
+    await oneTurn(r);
+    const a = reply(r);
+    const first = r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'up' });
+    for (let i = 0; i < 100 && sent.length < 1; i++) await new Promise((res) => setTimeout(res, 5));
+    const second = r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'down' });
+    await new Promise((res) => setTimeout(res, 20));
+    expect(r.view().feedback).toEqual({ [a.id]: 'down' }); // nút đổi ngay, không chờ mạng
+    release();
+    await Promise.all([first, second]);
+    await drained(r);
+    expect(sent.map((p) => p.message)).toEqual(['👍 Câu trả lời tốt (tiện ích Chrome)', '👎 Câu trả lời chưa tốt (tiện ích Chrome)']);
+    expect((await r.config.rating()).pending).toBeUndefined();
   });
 
-  it('«Đánh giá cả trên Chrome Web Store» là lựa chọn THÊM: mở đúng mục cửa hàng và không đổi số sao đã gửi', async () => {
-    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')], { sendFeedback: async () => 'sent' });
-    await threeSends(r);
-    await r.ctl.onMessage({ type: 'rating_submit', stars: 5 });
+  it('nút giữ trạng thái khi mở khung mới (đọc lại từ storage); đổi sang cuộc khác vẫn giữ bảng', async () => {
+    const kv = new MemoryKv();
+    const r = await make([() => textTurn('ok')], { kv, sendFeedback: async () => 'sent' });
+    await oneTurn(r);
+    const a = reply(r);
+    await r.ctl.onMessage({ type: 'message_feedback', id: a.id, thumb: 'up' });
+    await r.ctl.startNewSession();
+    expect(r.view().feedback).toEqual({ [a.id]: 'up' });
+    const r2 = await make([], { kv });
+    await r2.ctl.sendInit(); // khung chat mở ra (giao diện báo sẵn sàng)
+    expect(r2.view().feedback).toEqual({ [a.id]: 'up' });
+  });
+
+  it('không còn dải mời chấm sao: gửi nhiều tin không hiện gì thêm, chỉ đếm số lần dùng', async () => {
+    const r = await make([() => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok'), () => textTurn('ok')]);
+    for (const m of ['một', 'hai', 'ba', 'bốn']) await oneTurn(r, m);
+    expect('rating' in r.view()).toBe(false);
+    expect(r.view().feedback).toEqual({});
+    expect((await r.config.rating()).sends).toBe(4);
+  });
+
+  it('Cài đặt → «Đánh giá trên Chrome Web Store»: mở đúng trang đánh giá công khai của mục (mã mục đúng), không đổi gì khác', async () => {
+    const r = await make();
     const opened = openedCount(r);
+    const before = await r.config.rating();
     await r.ctl.onMessage({ type: 'rating_rate' });
     expect(openedCount(r)).toBe(opened + 1);
     const url = String((r.api.calls.filter((c) => c.method === 'openExternal').at(-1) as { arg?: string }).arg);
-    expect(url).toContain('amngiccgboohakecgdiadjkdfcablkjc'); // mã mục ĐÚNG (bản 0.6.27 mang mã sai)
-    expect((await r.config.rating()).stars).toBe(5);
-    expect(r.view().rating).toBeUndefined();
+    expect(url).toMatch(/^https:\/\/chromewebstore\.google\.com\/detail\/amngiccgboohakecgdiadjkdfcablkjc\/reviews\?hl=(vi|en)$/); // mã mục ĐÚNG (bản 0.6.27 mang mã sai)
+    expect(await r.config.rating()).toEqual(before);
   });
 
   // (lane:customer-bugs) Chống nảy đúp: hai lệnh open_external cùng URL liên tiếp chỉ mở một tab.

@@ -210,11 +210,11 @@ export function verifyBrowserPackage(dir, opts = {}) {
     if (typeof linkHint === 'string') check(/TẮT mặc định/.test(linkHint) && /không tới máy chủ Locaith/.test(linkHint), 'mô tả cầu nối nói rõ: tắt mặc định, dữ liệu chỉ tới ứng dụng trên máy này (không tới máy chủ Locaith)', linkHint);
   }
 
-  // ── đánh giá một chạm (src/browser/rating.ts): mã gửi sao tới `<máy chủ>/api/feedback`. Máy chủ đó PHẢI nằm trong host_permissions
-  //    (backend không cho CORS với origin tiện ích → thiếu quyền là mọi lần chạm sao đều lỗi âm thầm), và thông báo đồng ý phải nói việc đó.
+  // ── (0.7.24) góp ý 👍/👎 (src/browser/rating.ts): mã gửi góp ý tới `<máy chủ>/api/feedback`. Máy chủ đó PHẢI nằm trong host_permissions
+  //    (backend không cho CORS với origin tiện ích → thiếu quyền là mọi lần bấm 👍/👎 đều lỗi âm thầm), và thông báo đồng ý phải nói việc đó.
   const feedbackOrigins = [...new Set([...code.matchAll(/https:\/\/[a-z0-9.-]+(?=\/api\/feedback)/gi)].map((m) => m[0]))];
   for (const origin of feedbackOrigins) {
-    check((manifest.host_permissions ?? []).includes(`${origin}/*`), `host_permissions có ${origin}/* (điểm gửi đánh giá một chạm)`, 'mã gửi đánh giá tới máy chủ này nhưng manifest không khai báo → trình duyệt chặn (CORS)');
+    check((manifest.host_permissions ?? []).includes(`${origin}/*`), `host_permissions có ${origin}/* (điểm gửi góp ý 👍/👎)`, 'mã gửi góp ý tới máy chủ này nhưng manifest không khai báo → trình duyệt chặn (CORS)');
   }
 
   // ── (0.7.10) mô hình Locaith: mã gọi cổng `<máy chủ>/api/llm/v1` thì máy chủ đó PHẢI có trong host_permissions (backend không cho CORS với origin tiện ích),
@@ -255,7 +255,7 @@ export function verifyBrowserPackage(dir, opts = {}) {
     const ui = files.includes('store-consent.js') ? text('store-consent.js') : '';
     const url = /const PRIVACY_URL = ["']([^"']*)["']/.exec(ui)?.[1] ?? '';
     check(/^https:\/\/[^\s/]+\/\S+/.test(url) && !url.includes('__PRIVACY_URL__'), 'store-consent.js có URL chính sách quyền riêng tư thật (không còn chỗ giữ chỗ)', url || 'không thấy PRIVACY_URL');
-    if (feedbackOrigins.length) check(/chạm một ngôi sao/.test(ui) && /tap a star/i.test(ui) && /Locaith/.test(ui), 'thông báo đồng ý nói việc chấm sao được gửi tới Locaith', 'mã có gửi đánh giá về Locaith nhưng thông báo đồng ý không nhắc (cần nói trước khi dữ liệu rời máy)');
+    if (feedbackOrigins.length) check(/bấm nút 👍 hoặc 👎/.test(ui) && /press 👍 or 👎/i.test(ui) && /tên mô hình/.test(ui) && /name of the model/i.test(ui) && /Locaith/.test(ui), 'thông báo đồng ý nói việc bấm 👍/👎 (kèm tên mô hình) được gửi tới Locaith', 'mã có gửi góp ý về Locaith nhưng thông báo đồng ý không nhắc (cần nói trước khi dữ liệu rời máy)');
     if (gatewayOrigins.length) check(/mô hình Locaith/.test(ui) && /Locaith models/i.test(ui) && /cải thiện mô hình/.test(ui) && /improve the models/i.test(ui) && /tuỳ chọn/.test(ui) && /optional/i.test(ui), 'thông báo đồng ý nói việc dùng mô hình Locaith (tuỳ chọn) gửi nội dung tới Locaith để lưu và cải thiện mô hình', 'mã gọi cổng mô hình Locaith nhưng thông báo đồng ý không nhắc (cần nói trước khi dữ liệu rời máy)');
     const key = /const KEY = ["']([^"']+)["']/.exec(ui)?.[1];
     const sw = files.includes('store-consent-sw.js') ? text('store-consent-sw.js') : '';

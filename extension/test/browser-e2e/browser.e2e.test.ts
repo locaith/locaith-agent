@@ -192,9 +192,12 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       expect(errors.filter((e) => !/favicon|Failed to load resource/i.test(e))).toEqual([]);
     });
 
-    // Đánh giá MỘT CHẠM trên trình duyệt thật: chạm sao = POST ẩn danh tới máy chủ Locaith NGAY, không mở trang nào. Yêu cầu bị chặn ở CDP và trả lời giả
-    // (KHÔNG gửi gì ra mạng thật: đây là nhóm góp ý thật của đội) — chỉ để kiểm nội dung/đường đi của yêu cầu và trạng thái giao diện.
-    it('đánh giá một chạm: chạm sao gửi NGAY (POST ẩn danh tới máy chủ Locaith, không cookie), dải chuyển sang cảm ơn «đã gửi»', async () => {
+    // (0.7.24) Góp ý 👍/👎 như Claude, trên trình duyệt thật: bấm 👎 dưới câu trả lời = POST ẩn danh tới máy chủ Locaith NGAY, không mở trang nào; rồi ô góp ý
+    // (lý do + chữ) gửi thêm một POST. Yêu cầu bị chặn ở CDP và trả lời giả (KHÔNG gửi gì ra mạng thật: đây là nhóm góp ý thật của đội).
+    it('góp ý 👍/👎: bấm 👎 gửi NGAY (POST ẩn danh, không cookie, không nội dung trò chuyện), nút tô đặc; ô góp ý gửi lý do + chữ', async () => {
+      await newRun(c);
+      await runScript(c, [{ text: 'Trang nói về ba gói giá và chính sách hoàn tiền trong 14 ngày.' }], 'Tóm tắt trang này');
+      await c.panel.waitForSelector('.turn-footer.is-last [data-testid=feedback-down]', { timeout: 15_000 });
       const sent: { url: string; method: string; body: string; headers: Record<string, string> }[] = [];
       await c.panel.setRequestInterception(true);
       const onReq = (req: HTTPRequest) => {
@@ -206,8 +209,9 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       c.panel.on('request', onReq);
       try {
         const opened = await c.browser.pages().then((p) => p.length);
-        await c.panel.evaluate(async () => (window as any).__nd.controller.onMessage({ type: 'rating_submit', stars: 4 }));
-        await c.panel.waitForFunction(() => (window as any).__nd.controller.snapshot().view.rating?.sent === true, { timeout: 15_000 });
+        await c.panel.click('.turn-footer.is-last [data-testid=feedback-down]');
+        await c.panel.waitForFunction(() => !!document.querySelector('.turn-footer.is-last [data-testid=feedback-down].is-on'), { timeout: 15_000 });
+        for (let i = 0; i < 100 && sent.length < 1; i++) await new Promise((r) => setTimeout(r, 50));
         expect(sent).toHaveLength(1);
         expect(sent[0].url).toBe('https://studio-api.locaith.com/api/feedback');
         expect(sent[0].method).toBe('POST');
@@ -215,16 +219,22 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
         expect(Object.keys(sent[0].headers).map((k) => k.toLowerCase())).not.toContain('cookie');
         expect(Object.keys(sent[0].headers).map((k) => k.toLowerCase())).not.toContain('authorization');
         const body = JSON.parse(sent[0].body);
-        expect(Object.keys(body).sort()).toEqual(['message', 'page', 'rating']);
-        expect(body.rating).toBe(4);
-        expect(body.message).toContain('4★');
-        expect(body.page).not.toMatch(/https?:|@/); // không địa chỉ trang đang xem, không email
-        const view = await c.panel.evaluate(() => (window as any).__nd.controller.snapshot().view.rating);
-        expect(view).toMatchObject({ picked: 4, sent: true });
-        expect(await c.panel.evaluate(() => document.querySelector('[data-testid=rating-thanks]')?.textContent ?? '')).toContain('4★');
-        expect(await c.browser.pages().then((p) => p.length)).toBe(opened); // KHÔNG mở thêm tab/trang đánh giá nào
-        await c.panel.evaluate(async () => (window as any).__nd.controller.onMessage({ type: 'rating_close' }));
-        await c.panel.waitForFunction(() => !document.querySelector('[data-testid=rating-thanks]'), { timeout: 5_000 });
+        expect(Object.keys(body).sort()).toEqual(['message', 'page']); // 👍/👎 không quy ra sao
+        const where = name === 'edge' ? 'Edge' : 'Chrome'; // tiện ích tự nhận ra đang chạy trên Edge hay Chrome
+        expect(body.message).toBe(`👎 Câu trả lời chưa tốt (tiện ích ${where})`);
+        expect(body.page).not.toMatch(/https?:|@|Hoa Sen|Tóm tắt|hoàn tiền/); // không địa chỉ trang, không email, không nội dung trò chuyện
+        expect(await c.browser.pages().then((p) => p.length)).toBe(opened); // KHÔNG mở thêm tab/trang nào
+
+        await c.panel.waitForSelector('[data-testid=feedback-form] .fb-chip', { timeout: 5_000 });
+        const chips = await c.panel.$$('[data-testid=feedback-form] .fb-chip');
+        expect(chips).toHaveLength(5);
+        await chips[0].click();
+        await c.panel.type('[data-testid=feedback-form] .fb-input', 'Giá gói sai');
+        await c.panel.click('[data-testid=feedback-form] button[type=submit]');
+        for (let i = 0; i < 100 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+        expect(sent).toHaveLength(2);
+        expect(JSON.parse(sent[1].body).message).toBe(`👎 Góp ý thêm (tiện ích ${where}): Sai thông tin — Giá gói sai`);
+        await c.panel.waitForSelector('[data-testid=feedback-sent]', { timeout: 5_000 });
       } finally {
         c.panel.off('request', onReq);
         await c.panel.setRequestInterception(false);

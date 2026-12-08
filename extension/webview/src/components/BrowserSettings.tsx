@@ -361,6 +361,15 @@ export function BrowserSettingsSections({ view }: { view: ViewState }) {
         </Button>
       </section>
 
+      {/* (0.7.24) Góp ý cho Locaith là 👍/👎 dưới câu trả lời; đánh giá CÔNG KHAI thì người dùng tự viết trên cửa hàng — lối cố định, như nhau cho mọi người. */}
+      <section class="set-section" data-testid="settings-feedback">
+        <h2 class="set-title">{t('set.feedback')}</h2>
+        <p class="set-hint">{t('set.feedback.hint')}</p>
+        <Button variant="outline" icon="store" onClick={() => post({ type: 'rating_rate' })}>
+          {t('set.feedback.store')}
+        </Button>
+      </section>
+
       <div class="banner banner-warn" role="note">
         <Icon name="key" size={15} />
         <div>{t('set.keysNotice')}</div>

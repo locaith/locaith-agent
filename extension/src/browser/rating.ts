@@ -1,20 +1,21 @@
 /**
- * Lời mời đánh giá — hiện MỘT lần, sau khi người dùng đã thực sự dùng vài lần.
+ * Góp ý cho Locaith từ bản trình duyệt — như Claude: nút 👍/👎 dưới MỖI câu trả lời.
  *
- * Chạm một ngôi sao là GỬI NGAY về Locaith (không mở trang nào, không bắt viết gì) — như nút 👍/👎 của Claude. Nhận xét bằng chữ là tuỳ chọn,
- * hiện SAU khi đã gửi sao; đánh giá công khai trên Chrome Web Store chỉ là lựa chọn thêm (nút riêng), không còn là việc bắt buộc.
+ * Chạm 👍/👎 là GHI NHẬN và GỬI NGAY về Locaith (nhóm góp ý của đội) — không mở trang nào, không bắt viết gì. Sau đó mới có ô góp ý
+ * tuỳ chọn: với 👎 chọn lý do và/hoặc gõ vài chữ, với 👍 gõ điều mình thích. Từ 0.7.24 không còn dải mời chấm sao bật lên sau vài lần dùng.
  *
- * Vì sao làm ở tầng dữ liệu: cần đếm qua nhiều phiên và nhiều cửa sổ, phải nhớ "đã tắt" để không làm phiền, nhớ đánh giá chưa gửi được
- * (mất mạng) để gửi lại lần sau, và phải chịu được việc cấu hình bị đọc lại từ storage. Hàm thuần → test được từng luật.
+ * Đánh giá CÔNG KHAI trên Chrome Web Store thì không ai gửi thay người dùng được (Google không có cách nào): đó là lối cố định ở Cài đặt,
+ * như nhau cho mọi người, không tặng gì để đổi lấy đánh giá (chính sách cửa hàng cấm thao túng hay mua đánh giá).
  *
- * Nguyên tắc (theo chính sách của Chrome Web Store): không đổi tính năng lấy đánh giá, không hỏi lại khi người dùng đã từ chối,
- * chỉ hỏi sau khi họ đã có kết quả dùng được, và dữ liệu gửi đi chỉ gồm số sao + (nếu người dùng tự gõ) nhận xét + phiên bản/ngôn ngữ — không có danh tính.
+ * Vì sao làm ở tầng dữ liệu: phải nhớ câu trả lời nào đã chấm (nút giữ trạng thái khi mở lại khung), giữ góp ý chưa gửi được (mất mạng)
+ * để gửi lại lần sau, và chịu được dữ liệu hỏng hoặc của bản cũ trong storage. Hàm thuần → test được từng luật.
+ *
+ * Dữ liệu gửi đi chỉ gồm 👍/👎, lý do và chữ người dùng tự gõ (nếu có), tên mô hình đã viết câu trả lời, phiên bản / ngôn ngữ / số lần dùng —
+ * KHÔNG có nội dung cuộc trò chuyện, địa chỉ trang, email, khoá hay mã máy.
  */
 
-/** Số lần gửi tối thiểu trước khi mời đánh giá (người dùng đã thực sự dùng, không phải mở lên rồi bỏ). */
-export const RATING_AFTER_SENDS = 3;
-/** Đã bấm "để sau" → im lặng bao lâu. Hết hạn mới cân nhắc hỏi lại; "không hiện lại" thì im vĩnh viễn. */
-export const RATING_SNOOZE_DAYS = 60;
+import { FEEDBACK_REASONS, type FeedbackReason, type FeedbackThumb } from '../shared/protocol';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -24,42 +25,55 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const CHROME_STORE_ID = 'amngiccgboohakecgdiadjkdfcablkjc';
 
-/** Địa chỉ trang đánh giá công khai của tiện ích trên Chrome Web Store (lựa chọn thêm, không bắt buộc). */
+/** Trang đánh giá công khai của tiện ích trên Chrome Web Store — lối cố định ở Cài đặt; người dùng tự viết ở đó. */
 export const RATING_URL = {
   vi: `https://chromewebstore.google.com/detail/${CHROME_STORE_ID}/reviews?hl=vi`,
   en: `https://chromewebstore.google.com/detail/${CHROME_STORE_ID}/reviews?hl=en`,
 } as const;
 
-/** Nơi nhận đánh giá một chạm: cùng máy chủ với cổng Locaith; đi tới nhóm góp ý của đội (đã có sẵn, cho phép ẩn danh, có giới hạn tốc độ). */
+/** Nơi nhận góp ý: cùng máy chủ với cổng Locaith; đi tới nhóm góp ý của đội (đã có sẵn, cho phép ẩn danh, có giới hạn tốc độ). */
 export const RATING_ENDPOINT = 'https://studio-api.locaith.com/api/feedback';
 
-/** Độ dài tối đa của nhận xét bằng chữ. */
+/** Độ dài tối đa của góp ý bằng chữ. */
 export const RATING_COMMENT_MAX = 500;
-/** Đánh giá chưa gửi được (mất mạng…) chỉ giữ chừng này ngày rồi bỏ. */
+/** Góp ý chưa gửi được (mất mạng…) chỉ giữ chừng này ngày rồi bỏ. */
 export const RATING_PENDING_DAYS = 30;
-const PENDING_MAX = 3;
+/** Hàng chờ gửi tối đa — đủ cho vài lần chấm liền tay lúc mất mạng; quá thì bỏ mục cũ nhất. */
+export const RATING_PENDING_MAX = 6;
+/** Nhớ 👍/👎 của chừng này câu trả lời gần nhất, để nút giữ trạng thái khi mở lại cuộc cũ. */
+export const RATING_GIVEN_MAX = 300;
 
-export type RatingKind = 'stars' | 'comment';
+/**
+ * Loại mục chờ gửi: 'thumb' = 👍/👎, 'detail' = góp ý chi tiết sau đó.
+ * 'stars' / 'comment' = hàng chờ của bản ≤ 0.7.23 (dải chấm sao): vẫn đọc lại được để gửi nốt, không tạo mới.
+ */
+export type RatingKind = 'thumb' | 'detail' | 'stars' | 'comment';
 
 /** Một thứ chờ gửi về Locaith. */
 export interface RatingPending {
   kind: RatingKind;
-  stars: number;
+  at: number;
+  thumb?: FeedbackThumb;
+  reason?: FeedbackReason;
   comment?: string;
+  /** Mô hình đã viết câu trả lời được góp ý — chỉ tên, không nội dung. */
+  model?: string;
+  /** Số sao — chỉ mục của bản cũ. */
+  stars?: number;
+}
+
+/** 👍/👎 đã chấm cho một câu trả lời. */
+export interface RatingGiven {
+  id: string;
+  thumb: FeedbackThumb;
   at: number;
 }
 
 export interface RatingState {
-  /** Số tin nhắn người dùng đã gửi (chỉ đếm tin thật, không đếm lần mở khung chat). */
+  /** Số tin người dùng đã gửi (chỉ tin thật) — đi kèm góp ý để đội biết người góp ý đã dùng nhiều hay ít. */
   sends: number;
-  /** Đã bấm "Không hiện lại" (null/không có = chưa). */
-  deniedAt?: number;
-  /** Đã chấm sao (hoặc mở trang đánh giá) — không mời lại (null/không có = chưa). */
-  ratedAt?: number;
-  /** Đã bấm "Để sau" — sau RATING_SNOOZE_DAYS mới được hỏi lại. */
-  snoozedAt?: number;
-  /** Số sao người dùng đã chọn (1–5). */
-  stars?: number;
+  /** 👍/👎 đã chấm, cũ trước mới sau (tối đa RATING_GIVEN_MAX). */
+  given?: RatingGiven[];
   /** Lần gần nhất gửi được một thứ về Locaith. */
   sentAt?: number;
   /** Chưa gửi được (mất mạng, máy chủ bận…) — thử lại ở lần mở sau. */
@@ -70,6 +84,19 @@ export const EMPTY_RATING: RatingState = { sends: 0 };
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
 const starsOf = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5 ? v : undefined);
+const thumbOf = (v: unknown): FeedbackThumb | undefined => (v === 'up' || v === 'down' ? v : undefined);
+const reasonOf = (v: unknown): FeedbackReason | undefined => (typeof v === 'string' && (FEEDBACK_REASONS as readonly string[]).includes(v) ? (v as FeedbackReason) : undefined);
+/** id câu trả lời: chuỗi ngắn gồm chữ, số và . _ : - (như newId tạo). */
+const ID_RX = /^[\w.:-]{1,80}$/;
+const idOf = (v: unknown): string | undefined => (typeof v === 'string' && ID_RX.test(v) ? v : undefined);
+const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, RATING_COMMENT_MAX) : '');
+
+/** Tên mô hình gửi kèm: chỉ giữ chữ, số và . _ : / + - (bỏ khoảng trắng, @…), tối đa 60 ký tự. */
+export function cleanModel(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const s = v.replace(/[^\w.:/+-]/g, '').slice(0, 60);
+  return s || undefined;
+}
 
 function sanitizePending(v: unknown, now: number): RatingPending[] | undefined {
   if (!Array.isArray(v)) return undefined;
@@ -77,41 +104,55 @@ function sanitizePending(v: unknown, now: number): RatingPending[] | undefined {
   for (const raw of v) {
     if (!raw || typeof raw !== 'object') continue;
     const o = raw as Record<string, unknown>;
-    const kind: RatingKind | undefined = o.kind === 'stars' || o.kind === 'comment' ? o.kind : undefined;
-    const stars = starsOf(o.stars);
     const at = num(o.at);
-    if (!kind || !stars || !at || now - at > RATING_PENDING_DAYS * DAY_MS) continue;
-    const comment = typeof o.comment === 'string' ? o.comment.trim().slice(0, RATING_COMMENT_MAX) : '';
-    if (kind === 'comment' && !comment) continue;
-    out.push({ kind, stars, at, ...(comment ? { comment } : {}) });
-    if (out.length >= PENDING_MAX) break;
+    if (!at || now - at > RATING_PENDING_DAYS * DAY_MS) continue;
+    const comment = textOf(o.comment);
+    const model = cleanModel(o.model);
+    const thumb = thumbOf(o.thumb);
+    if (o.kind === 'thumb' && thumb) {
+      out.push({ kind: 'thumb', thumb, at, ...(model ? { model } : {}) });
+    } else if (o.kind === 'detail' && thumb) {
+      const reason = thumb === 'down' ? reasonOf(o.reason) : undefined;
+      if (reason || comment) out.push({ kind: 'detail', thumb, at, ...(reason ? { reason } : {}), ...(comment ? { comment } : {}), ...(model ? { model } : {}) });
+    } else if (o.kind === 'stars' || o.kind === 'comment') {
+      const stars = starsOf(o.stars);
+      if (stars && o.kind === 'stars') out.push({ kind: 'stars', stars, at });
+      else if (stars && comment) out.push({ kind: 'comment', stars, comment, at });
+    }
   }
+  return out.length ? out.slice(-RATING_PENDING_MAX) : undefined;
+}
+
+function sanitizeGiven(v: unknown): RatingGiven[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const byId = new Map<string, RatingGiven>();
+  for (const raw of v) {
+    if (!raw || typeof raw !== 'object') continue;
+    const o = raw as Record<string, unknown>;
+    const id = idOf(o.id);
+    const thumb = thumbOf(o.thumb);
+    const at = num(o.at);
+    if (!id || !thumb || !at) continue;
+    byId.delete(id); // giữ lần chấm SAU CÙNG của mỗi câu, đúng thứ tự thời gian
+    byId.set(id, { id, thumb, at });
+  }
+  const out = [...byId.values()].slice(-RATING_GIVEN_MAX);
   return out.length ? out : undefined;
 }
 
-/** Chuẩn hoá dữ liệu đọc từ storage (có thể bị sửa tay hoặc của bản cũ). */
+/** Chuẩn hoá dữ liệu đọc từ storage (có thể bị sửa tay hoặc của bản cũ: các trường của dải chấm sao cũ bị bỏ). */
 export function sanitizeRating(v: unknown, now = Date.now()): RatingState {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...EMPTY_RATING };
   const o = v as Record<string, unknown>;
   const sends = typeof o.sends === 'number' && Number.isFinite(o.sends) ? Math.max(0, Math.min(100_000, Math.round(o.sends))) : 0;
+  const given = sanitizeGiven(o.given);
   const pending = sanitizePending(o.pending, now);
   return {
     sends,
-    ...(num(o.deniedAt) ? { deniedAt: num(o.deniedAt) } : {}),
-    ...(num(o.ratedAt) ? { ratedAt: num(o.ratedAt) } : {}),
-    ...(num(o.snoozedAt) ? { snoozedAt: num(o.snoozedAt) } : {}),
-    ...(starsOf(o.stars) ? { stars: starsOf(o.stars) } : {}),
+    ...(given ? { given } : {}),
     ...(num(o.sentAt) ? { sentAt: num(o.sentAt) } : {}),
     ...(pending ? { pending } : {}),
   };
-}
-
-/** Có nên hiện lời mời đánh giá lúc này không. */
-export function shouldAskRating(s: RatingState, now = Date.now()): boolean {
-  if (s.deniedAt || s.ratedAt) return false;
-  if (s.sends < RATING_AFTER_SENDS) return false;
-  if (s.snoozedAt && now - s.snoozedAt < RATING_SNOOZE_DAYS * DAY_MS) return false;
-  return true;
 }
 
 /** Ghi nhận một lần gửi tin: trả về trạng thái mới (không sửa bản gốc). */
@@ -119,52 +160,66 @@ export function countRatingSend(s: RatingState): RatingState {
   return { ...s, sends: Math.min(100_000, s.sends + 1) };
 }
 
-/** Người dùng đã bấm "Để sau". */
-export function snoozeRating(s: RatingState, now = Date.now()): RatingState {
-  return { ...s, snoozedAt: now };
+/** 👍/👎 đã chấm cho câu trả lời `id` (nếu có). */
+export function thumbFor(s: RatingState, id: string): FeedbackThumb | undefined {
+  return s.given?.find((g) => g.id === id)?.thumb;
 }
 
-/** Người dùng đã bấm "Không hiện lại". */
-export function denyRating(s: RatingState, now = Date.now()): RatingState {
-  return { ...s, deniedAt: now };
+/** Bảng id → 👍/👎 cho giao diện. */
+export function givenMap(s: RatingState): Record<string, FeedbackThumb> {
+  const out: Record<string, FeedbackThumb> = {};
+  for (const g of s.given ?? []) out[g.id] = g.thumb;
+  return out;
 }
 
-/** Người dùng đã mở trang đánh giá trên cửa hàng (lựa chọn thêm). */
-export function markRated(s: RatingState, now = Date.now()): RatingState {
-  return { ...s, ratedAt: s.ratedAt ?? now };
+const enqueue = (s: RatingState, item: RatingPending): RatingPending[] => [...(s.pending ?? []), item].slice(-RATING_PENDING_MAX);
+
+/**
+ * Người dùng chạm 👍/👎 dưới một câu trả lời: nhớ ngay và xếp hàng gửi về Locaith.
+ * Chạm lại đúng nút đã chọn → giữ nguyên (không gửi trùng); đổi 👍 ↔ 👎 → nhớ lựa chọn mới và gửi lựa chọn mới.
+ * id hay nút không hợp lệ → giữ nguyên.
+ */
+export function giveThumb(s: RatingState, id: string, thumb: FeedbackThumb, model?: string, now = Date.now()): RatingState {
+  const key = idOf(id);
+  const t = thumbOf(thumb);
+  if (!key || !t || thumbFor(s, key) === t) return s;
+  const m = cleanModel(model);
+  const given = [...(s.given ?? []).filter((g) => g.id !== key), { id: key, thumb: t, at: now }].slice(-RATING_GIVEN_MAX);
+  return { ...s, given, pending: enqueue(s, { kind: 'thumb', thumb: t, at: now, ...(m ? { model: m } : {}) }) };
 }
 
-/** Người dùng chạm một ngôi sao: ghi nhận NGAY (không mời lại) và xếp hàng gửi về Locaith. Số sao không hợp lệ → giữ nguyên. */
-export function submitStars(s: RatingState, stars: number, now = Date.now()): RatingState {
-  const n = starsOf(stars);
-  if (!n) return s;
-  return { ...s, ratedAt: now, stars: n, pending: [{ kind: 'stars', stars: n, at: now }] };
+/**
+ * Góp ý chi tiết (tuỳ chọn) cho câu trả lời ĐÃ chấm: lý do (chỉ có nghĩa sau 👎) và/hoặc vài chữ.
+ * Chưa chấm câu đó, hoặc không còn gì để gửi → giữ nguyên.
+ */
+export function addDetail(s: RatingState, id: string, detail: { reason?: unknown; text?: unknown }, model?: string, now = Date.now()): RatingState {
+  const key = idOf(id);
+  const thumb = key ? thumbFor(s, key) : undefined;
+  if (!thumb) return s;
+  const reason = thumb === 'down' ? reasonOf(detail.reason) : undefined;
+  const comment = textOf(detail.text);
+  if (!reason && !comment) return s;
+  const m = cleanModel(model);
+  return { ...s, pending: enqueue(s, { kind: 'detail', thumb, at: now, ...(reason ? { reason } : {}), ...(comment ? { comment } : {}), ...(m ? { model: m } : {}) }) };
 }
 
-/** Nhận xét bằng chữ (tuỳ chọn) đi kèm số sao đã chấm. Rỗng hoặc chưa chấm sao → giữ nguyên. */
-export function addComment(s: RatingState, text: string, now = Date.now()): RatingState {
-  const comment = text.trim().slice(0, RATING_COMMENT_MAX);
-  if (!comment || !s.stars) return s;
-  const rest = (s.pending ?? []).filter((p) => p.kind !== 'comment');
-  const item: RatingPending = { kind: 'comment', stars: s.stars, comment, at: now };
-  return { ...s, pending: [...rest, item].slice(-PENDING_MAX) };
-}
-
-/** Đã gửi xong thứ đầu hàng loại `kind` (hoặc bỏ vì máy chủ từ chối hẳn). */
-export function markSent(s: RatingState, kind: RatingKind, now = Date.now()): RatingState {
-  const idx = (s.pending ?? []).findIndex((p) => p.kind === kind);
+/** Đã gửi xong (hoặc máy chủ từ chối hẳn) mục `item` của hàng chờ — so theo loại + thời điểm. Không còn trong hàng → giữ nguyên. */
+export function markSent(s: RatingState, item: Pick<RatingPending, 'kind' | 'at'>, now = Date.now()): RatingState {
+  const list = s.pending ?? [];
+  const idx = list.findIndex((p) => p.kind === item.kind && p.at === item.at);
   if (idx < 0) return s;
-  const left = (s.pending ?? []).filter((_, i) => i !== idx);
+  const left = list.filter((_, i) => i !== idx);
   const { pending: _drop, ...rest } = s;
   void _drop;
   return { ...rest, sentAt: now, ...(left.length ? { pending: left } : {}) };
 }
 
-/** Nội dung gửi về nhóm góp ý của Locaith (khớp `FeedbackRequest` của backend: message, rating, page). */
+/** Nội dung gửi về nhóm góp ý của Locaith (khớp `FeedbackRequest` của backend: message, page, rating tuỳ chọn). */
 export interface RatingPayload {
   message: string;
-  rating: number;
   page: string;
+  /** Số sao 1–5 — chỉ mục chấm sao của bản cũ; 👍/👎 không quy ra sao. */
+  rating?: number;
 }
 
 export interface RatingContext {
@@ -174,15 +229,33 @@ export interface RatingContext {
   browser: 'chrome' | 'edge';
 }
 
+/** Nhãn lý do cho đội đọc trong nhóm góp ý (tiếng Việt, bất kể ngôn ngữ giao diện). */
+const REASON_VI: Record<FeedbackReason, string> = {
+  wrong: 'Sai thông tin',
+  ignored: 'Không làm đúng yêu cầu',
+  incomplete: 'Chưa xong / còn thiếu',
+  bug: 'Lỗi tiện ích',
+  other: 'Khác',
+};
+
 /**
- * Dựng nội dung gửi. KHÔNG có danh tính nào: không email, không địa chỉ trang đang xem, không khoá, không mã máy — chỉ số sao,
- * nhận xét người dùng tự gõ (nếu có) và dòng «tiện ích · phiên bản · ngôn ngữ · số lần dùng» để đội biết đánh giá từ đâu.
+ * Dựng nội dung gửi. KHÔNG có danh tính hay nội dung trò chuyện: không email, không địa chỉ trang đang xem, không khoá, không mã máy —
+ * chỉ 👍/👎 (hoặc số sao của bản cũ), lý do và chữ người dùng tự gõ (nếu có), và dòng «tiện ích · phiên bản · ngôn ngữ · số lần dùng · mô hình».
  */
 export function buildRatingPayload(p: RatingPending, ctx: RatingContext): RatingPayload {
   const where = ctx.browser === 'edge' ? 'Edge' : 'Chrome';
-  const message =
-    p.kind === 'comment' && p.comment
-      ? `Nhận xét kèm đánh giá ${p.stars}★ (tiện ích ${where}): ${p.comment}`
-      : `Đánh giá tiện ích ${where}: ${p.stars}★`;
-  return { message: message.slice(0, 3500), rating: p.stars, page: `tiện ích ${where} · v${ctx.version.slice(0, 20)} · ${ctx.lang} · ${ctx.sends} lượt dùng` };
+  const page = `tiện ích ${where} · v${ctx.version.slice(0, 20)} · ${ctx.lang} · ${ctx.sends} lượt dùng${p.model ? ` · mô hình ${p.model}` : ''}`;
+  const icon = p.thumb === 'down' ? '👎' : '👍';
+  switch (p.kind) {
+    case 'thumb':
+      return { message: `${icon} ${p.thumb === 'down' ? 'Câu trả lời chưa tốt' : 'Câu trả lời tốt'} (tiện ích ${where})`, page };
+    case 'detail': {
+      const what = [p.reason ? REASON_VI[p.reason] : '', p.comment ?? ''].filter(Boolean).join(' — ');
+      return { message: `${icon} Góp ý thêm (tiện ích ${where}): ${what}`.slice(0, 3500), page };
+    }
+    case 'comment':
+      return { message: `Nhận xét kèm đánh giá ${p.stars}★ (tiện ích ${where}): ${p.comment ?? ''}`.slice(0, 3500), rating: p.stars, page };
+    default:
+      return { message: `Đánh giá tiện ích ${where}: ${p.stars}★`, rating: p.stars, page };
+  }
 }
