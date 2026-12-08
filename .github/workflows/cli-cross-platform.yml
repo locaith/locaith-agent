@@ -64,9 +64,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.9', '3.13']
+        # ubuntu-latest (26.04) no longer ships Python 3.9 in the runner tool cache; run 3.9 on 22.04 instead
+        exclude:
+          - os: ubuntu-latest
+            python: '3.9'
         include:
           - os: ubuntu-22.04
             python: '3.8'
+          - os: ubuntu-22.04
+            python: '3.9'
     defaults:
       run:
         shell: bash
