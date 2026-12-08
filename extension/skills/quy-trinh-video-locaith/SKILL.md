@@ -41,7 +41,7 @@ Chưa chắc loại nào: hỏi MỘT câu — *"có tài liệu/ảnh/video c�
 4. **Viết kịch bản** — tệp `spec.json`. Mỗi cảnh: `type` (title, media, stat, list, steps, quote, compare, outro, still, triptych, screen, trio, walk), chữ hiển thị, `say` (lời đọc), `media`, `cue` (cụm sáng khi giọng nhắc tới, phải có thật trong lời), `facts` (dữ kiện kèm nguồn). Cách đọc: `{28%|hai mươi tám phần trăm}`; tên riêng khai ở `brand.pronounce` (Locaith → lô kết, ERP → ê rờ pê). `lib/plan.py` tự từ chối kịch bản sai loại cảnh / cue không có trong lời / thiếu tệp hình. Video đơn giản: `studio.py plan "đề bài"` nhờ Gemini lập bản nháp; video quan trọng Claude tự viết.
 5. **Xem thử** — `studio.py preview --spec spec.json --formats 16x9` (~2 phút, không giọng/nhạc, mốc từ giả chia đều theo số chữ) → `runs/<slug>/out/contact-16x9-preview.jpg`. **MỞ ảnh ghép xem từng khung**; `hyperframes check` báo chữ tràn/phần tử ra ngoài. Sửa spec rồi chạy lại cho sạch.
 6. **Dựng thật** — `studio.py make --spec spec.json --formats 16x9,9x16 [--takes 2] [--sync-check] [--draft]`:
-   * **Giọng** (`lib/voice.py` + `tts/gemini_tts.py`): Gemini TTS `gemini-3.8-flash-tts`, giọng Achird, kèm «lời dặn giọng»; đọc LIỀN MỘT MẠCH cho mỗi đoạn dài (đọc từng dòng thì giọng lệch); tên riêng/số đã thay bằng cách đọc; `--takes 2` đọc hai lần giữ bản khớp lời hơn; `ffmpeg loudnorm` về −17 LUFS.
+   * **Giọng** (`lib/voice.py` → `pick_backend()`): máy không có khoá Gemini → **HeyGen `Son Tran`** (mặc định, mục 12.2); máy có khoá → **Gemini TTS `gemini-3.8-flash-tts`** giọng Achird, kèm «lời dặn giọng»; đọc LIỀN MỘT MẠCH cho mỗi đoạn dài (đọc từng dòng thì giọng lệch); tên riêng/số đã thay bằng cách đọc; `--takes 2` đọc hai lần giữ bản khớp lời hơn; `ffmpeg loudnorm` về −17 LUFS.
    * **Mốc từ + phụ đề**: `faster-whisper` cỡ medium (int8, chạy máy mình) nghe lại giọng → từng từ bắt đầu/kết thúc → cắt về từng cảnh (đệm đầu 0,10 s / đuôi 0,22 s) → `.srt`, chữ sáng đúng `cue`, so với lời gốc để bắt từ đọc sai.
    * **Nhạc** (`lib/music.py` + `music_worker.py`): Lyria 3 Pro `lyria-3-pro-preview`, lời mô tả tiếng Anh + quy tắc cố định (mở ~5 s, giữa nhẹ chừa chỗ cho giọng, 15 s cuối nâng rồi kết trọn hợp âm, không lời), dài = video + 6 s (30–170 s); ffmpeg cắt đầu + nối đuôi kết bằng crossfade cho vừa đúng độ dài; `volume` ≈ 0,14. Chủ dự án chỉ định bài → dùng bài đó (xem 3.H).
    * **Dựng hình** (`lib/compose.py` + `render.py`): spec → dự án HyperFrames (HTML + CSS + GSAP, mỗi cảnh một khối) → `npx hyperframes@0.8.153 check` → `render --quality delivery` (Chrome ẩn chụp 30 khung/giây, ffmpeg ghép giọng + nhạc → MP4 H.264/AAC). Phiên bản được ghim để dựng lại ra cùng một video.
@@ -143,18 +143,44 @@ Chưa chắc loại nào: hỏi MỘT câu — *"có tài liệu/ảnh/video c�
 
 | Khâu | Công nghệ | Làm gì cụ thể | Chạy ở đâu |
 |---|---|---|---|
-| Lập kế hoạch / kịch bản | **Gemini** (`gemini-3.1-pro-preview`, dự phòng `gemini-3.8-flash`) qua Gemini API; hoặc tự viết `spec.json` bằng Claude | Từ đề bài → danh sách cảnh (loại cảnh, chữ, lời, `cue`), chọn phong cách | Trực tuyến, tính phí theo lượng dùng |
-| Đọc tư liệu | **Playwright + Google Chrome** (quay web chỉ-đọc, chặn POST/PUT/PATCH/DELETE), **pypdfium2** (PDF → ảnh trang), **Gemini nhìn ảnh** (đọc thông số nằm trong ảnh) | Hồ sơ dữ kiện có mã nguồn | Máy mình + Gemini |
-| Giọng đọc | **Gemini TTS** `gemini-3.8-flash-tts`, giọng **Achird**, lời dặn giọng (style) + `{chữ|cách đọc}` cho số/tên riêng | Đọc từng cảnh ra WAV; `--takes 2` đọc 2 bản chọn bản tốt; `loudnorm` về **−17 LUFS** | Trực tuyến |
+| Lập kế hoạch / kịch bản | **Gemini `gemini-3.8-flash`** (model MẶC ĐỊNH, đổi bằng `GEMINI_MODEL` trong `.env`; nếu khoá không có 3.8-flash thì tự thử `gemini-3.1-pro-preview`) qua Gemini API; hoặc tự viết `spec.json` bằng Claude | Từ đề bài → danh sách cảnh (loại cảnh, chữ, lời, `cue`), chọn phong cách | Trực tuyến, tính phí theo lượng dùng |
+| Đọc tư liệu | **Playwright + Google Chrome** (quay web chỉ-đọc, chặn POST/PUT/PATCH/DELETE), **pypdfium2** (PDF → ảnh trang), **Gemini nhìn ảnh** — model lấy từ `settings.gemini_model` (đặt bằng `GEMINI_MODEL`, mặc định `gemini-3.8-flash`: `backend/app/config.py:138`) | Hồ sơ dữ kiện có mã nguồn | Máy mình + Gemini |
+| Giọng đọc | **HeyGen `Son Tran`** (MẶC ĐỊNH khi máy không có khoá Gemini, xem mục 12) hoặc **Gemini TTS `gemini-3.8-flash-tts`** giọng **Achird** (khi máy có khoá), kèm lời dặn giọng (style) + `{chữ|cách đọc}` cho số/tên riêng | Đọc từng cảnh ra WAV; `--takes 2` đọc 2 bản chọn bản tốt; `loudnorm` về **−17 LUFS** | HeyGen/Gemini: trực tuyến |
 | Phụ đề + mốc từng từ | **faster-whisper** (Whisper `medium`, int8, CPU; dự phòng `small`) | Nghe lại chính giọng đọc → mốc từng từ → `.srt` và chữ sáng theo từng từ; đối chiếu lời gốc để bắt từ đọc sai | Máy mình |
-| Nhạc nền | **Lyria 3 Pro** (`lyria-3-pro-preview`, Gemini API) từ lời mô tả, hoặc nhạc chủ dự án chỉ định; **numpy** đo nhịp; **ffmpeg** cắt/nối | Nhạc ~96 BPM dưới giọng đọc, hạ nhỏ (volume 0,14) | Lyria: trực tuyến; còn lại máy mình |
+| Nhạc nền | **Catalog HeyGen** (MẶC ĐỊNH, tự tìm bài khớp thể loại video — xem 12.6) hoặc **Lyria 3 Pro `lyria-3-pro-preview`** (khi có khoá Gemini và người dùng muốn nhạc sinh riêng), hoặc bài chủ dự án chỉ định; **numpy** đo nhịp; **ffmpeg** cắt/nối/lặp | Nhạc nền dưới giọng đọc, hạ nhỏ (volume 0,08–0,14) | HeyGen/Lyria: trực tuyến; còn lại máy mình |
 | Ảnh minh hoạ | **Gemini image** (`gemini-3.1-flash-image` → `gemini-3-pro-image` → `gemini-2.5-flash-image`), **Wikimedia Commons** (ghi nguồn vào `credits.json`) | Ảnh bổ sung, nhãn "Ảnh minh hoạ" | Trực tuyến |
 | Dựng cảnh | **HyperFrames 0.8.153** (ghim phiên bản; HTML + CSS + **GSAP** → Chrome headless chụp từng khung → ffmpeg ghép MP4, `npx hyperframes render --quality delivery`), mã cảnh Python `studio/lib/scenes*.py`, phông **Google Fonts qua fontsource** (có dấu tiếng Việt, tải một lần) | Mỗi cảnh = một khối HTML có hoạt hình; chuyển cảnh fade/wipe; chữ nhấn sáng đúng `cue` | Máy mình (GPU thật cho WebGL) |
 | Tua nhanh màn hình thật | **Pillow** (ghép khung, làm mờ, phóng), **Gemini vision** (phân loại khung, hộp làm mờ), **ffmpeg** (`concat`, `overlay`, `acrossfade`, `alimiter`), **numpy** (nhịp) | Mục 3.H | Máy mình + Gemini |
 | Kiểm tra | **ffmpeg** `ebur128` (âm lượng), `ffprobe`, **contact sheet** (ảnh các cảnh để MỞ xem), Whisper nghe lại đối chiếu phụ đề (`--sync-check`), `hyperframes check` | Chặn lỗi trước khi giao | Máy mình |
 | Nén & giao | **ffmpeg** `libx264` CRF 24–25, `-movflags +faststart`, thu về 1280–1600 px | Bản gửi Zalo/chat | Máy mình |
 
-**Điều kiện cần:** Python 3.11+, Node.js 20+ (để `npx`), ffmpeg + ffprobe, Google Chrome, một **khoá Gemini API** (dùng cho giọng, nhạc Lyria, ảnh, lập kế hoạch, nhìn ảnh). Video không rời máy; chỉ lời đọc, lời mô tả nhạc/ảnh và ảnh cần phân tích được gửi tới Gemini.
+### 9b. Bảng model Gemini đang dùng (đối chiếu với mã — đọc lại khi Google đổi tên model)
+
+| Việc | Model trong mã | Ở đâu |
+|---|---|---|
+| Lập kế hoạch / viết spec từ đề bài | **`gemini-3.8-flash`** (mặc định; `GEMINI_MODEL` đổi được) → dự phòng `gemini-3.1-pro-preview` | `studio/lib/plan.py` → `plan_with_gemini()` |
+| Nhìn ảnh: phân loại khung GIF, tìm hộp làm mờ, đọc ảnh tư liệu | **`gemini-3.8-flash`** (mặc định của `settings.gemini_model`, đổi bằng `GEMINI_MODEL`) | `backend/app/config.py:138` → các script gọi `settings.gemini_model` với ảnh inline: `studio/runs/erp-ai/triage.py:47`, `runs/erp-ai/detect_blur.py:30`, `runs/erp-ketoan/detect.py:47`. App **Locaith Studio** có danh sách riêng: `studio-app/app/locaith_studio/providers/llm.py:81` (`FAST = ["gemini-3.8-flash", …]`) + ảnh `inline_data` ở dòng 92–95 |
+| Giọng đọc (khi máy CÓ khoá Gemini) | **`gemini-3.8-flash-tts`**, giọng `Achird` | `showcase/tts/gemini_tts.py` (`MODEL`) |
+| Nhạc nền (khi ép `provider: lyria`) | **`lyria-3-pro-preview`** | `studio/lib/music_worker.py` |
+| Ảnh minh hoạ | `gemini-3.1-flash-image` → `gemini-3-pro-image` → `gemini-2.5-flash-image` (thử lần lượt) | `studio/lib/footage_worker.py`, `assets/gen_icons.py` |
+| Giọng đọc (máy KHÔNG có khoá Gemini) | **HeyGen `Son Tran`** — không dùng model Gemini nào | `showcase/tts/heygen_tts.py` |
+| Nhạc nền (mặc định) | **Catalog HeyGen** — không dùng model Gemini nào | `studio/lib/heygen_music.py` |
+
+Đổi model mà không sửa mã: đặt `GEMINI_MODEL=gemini-3.8-flash` (hoặc model mới hơn) trong `showcase/.env`, hoặc biến môi trường `GEMINI_MODEL`.
+Khoá và model đọc theo thứ tự: biến môi trường → `GEMINI_KEY_FILE` → `showcase/.env` → `showcase/studio/.env` → `backend/.env` (`showcase/gemini_key.py`, `DEFAULT_MODEL = "gemini-3.8-flash"`).
+Model bị Google khai tử thì chỉ cần sửa một dòng `DEFAULT_MODEL` / `MODEL`, không phải sửa rải rác.
+
+**Đo THẬT ngày 09/11/2026 (gọi API, không suy từ tên model):**
+
+| Phép thử | Kết quả |
+|---|---|
+| `gemini-3.8-flash` nhận ảnh qua `inline_data` (ảnh ghép `contact-16x9.jpg` 97 KB) | trả lời **`so khung: 3`** — đúng số khung của ảnh |
+| Giọng `gemini-3.8-flash-tts` qua **Interactions API** (`tts/gemini_tts.py::synth`, giọng Achird) | WAV **`pcm_s16le · 24 kHz · mono · 3,64 s`**, mean **−17,9 dB**, max **−1,2 dB** (không phải tệp rỗng) |
+| `plan_with_gemini()` chạy end-to-end | nhật ký ghi **«kế hoạch do gemini-3.8-flash viết»**, trả **3 cảnh**, `style=clean`, `voice=Achird` |
+| `gemini-3.1-pro-preview` (đường dự phòng) | còn sống: trả lời `OK` |
+
+
+**Điều kiện cần:** Python 3.11+, Node.js 20+ (để `npx`), ffmpeg + ffprobe, Google Chrome. **Khoá Gemini API là TUỲ CHỌN**: giọng đọc và nhạc nền mặc định chạy bằng tài khoản **HeyGen** (miễn phí, xem mục 12 và 12.6); khoá Gemini chỉ cần khi muốn giọng Achird / nhạc Lyria / ảnh sinh bằng Gemini, hoặc khi HeyGen không dùng được. Video không rời máy; chỉ lời đọc, lời mô tả nhạc/ảnh và ảnh cần phân tích được gửi tới nhà cung cấp tương ứng.
 
 ## 10. Dùng trên macOS
 
@@ -181,3 +207,248 @@ Khác biệt so với Windows (đã xử lý hoặc cần biết):
 * Đường dẫn trong ví dụ lệnh đổi `\` thành `/`, ổ đĩa thành `/Users/<tên>/…`.
 * App **Locaith Studio** (`studio-app/`) có bản Mac riêng (`installer/mac/`, đã chạy thử trên máy chủ GitHub Actions, chưa trên Mac thật) — nếu người nhận chỉ muốn "ra video", đưa app này thay vì dựng môi trường tay.
 * Nếu người nhận chỉ cần *học quy trình* rồi để Claude trên Mac tự dựng: đưa skill này + tài liệu Word; Claude trên Mac dùng skill `hyperframes` + Gemini API theo bảng mục 9.
+
+---
+
+## 11. Phụ đề: chỉ MỘT lớp chữ dưới đáy — mặc định dùng phụ đề đẹp, KHÔNG chồng thêm sub thô
+
+**Luật (áp dụng mọi thể loại, mọi style):**
+
+1. **Một video chỉ có MỘT lớp chữ ở vùng đáy.** Hoặc phụ đề thiết kế sẵn trong bố cục (chip bo góc, từ nhấn tô màu, chữ chạy theo `cue`), **hoặc** phụ đề rời `.srt`/burn-in kiểu trắng viền đen — **không bao giờ cả hai**.
+2. **Mặc định = phụ đề ĐẸP của bố cục** (lớp caption có thiết kế: chip nền, từ khoá tô màu nhấn, chữ canh theo `cue`). Khi đã có lớp này thì **tắt hẳn** burn-in phụ đề thô: không `-vf subtitles=…`, không `-map` file `.srt` vào hình, không bật `captions` trong lúc dựng; `.srt` chỉ **xuất rời** để đăng kèm/đăng nền tảng.
+3. **Chỉ dùng sub thô khi** người nhận yêu cầu rõ (“cần phụ đề cứng để đăng TikTok/Facebook”), hoặc video không có lớp caption thiết kế (thể loại F không lời, thể loại H tua nhanh có thanh riêng). Lúc đó **tắt lớp caption của bố cục** ở đúng vùng đáy để không đè lên nhau.
+4. **Điều kiện kỹ thuật để không đè:** lớp caption thiết kế và sub thô phải khác **vùng** (khác `bottom`), khác **chiều cao dòng**, không cùng `z-index` mặc định. Nếu buộc phải có cả hai: caption thiết kế nằm **trên** (vùng an toàn ~ y 78–86%), sub thô nằm dưới (y 88–94%), và hạ sub thô xuống **cỡ nhỏ hơn** caption.
+5. **Cổng kiểm bắt buộc trước khi giao:** mở `contact-*.jpg` và xem **đúng khung có chữ** (không chỉ khung đầu cảnh); soi 3 chỗ: chữ có bị **hai lớp chồng lên nhau** không, chữ có **rơi vào vùng phụ đề** không, chữ nhấn có bị **chìm màu** không. `hyperframes check` báo `content_overlap` / `text_occluded` là **phải sửa**, không được bỏ qua. (Đã từng giao một bản mà dòng “Màn hình chính xếp từ trên xuống” bị chip caption và dòng sub trắng viền đen đè lên nhau, đọc không ra — lỗi loại này không được lặp lại.)
+
+**Cấu hình gợi ý (đặt trong `spec.json`):**
+
+```json
+"captions": {
+  "mode": "designed",        // "designed" = dùng lớp caption của bố cục (mặc định)
+  "burn_in_srt": false,      // true CHỈ khi người nhận yêu cầu phụ đề cứng
+  "export_srt": true         // luôn xuất .srt rời để đăng kèm
+}
+```
+
+Nếu bản dựng đang dùng `--burn-subs` hoặc bước ghép ffmpeg có `subtitles=`: **bỏ cờ đó** khi `mode = "designed"`. Kiểm lại bằng cách xem một khung có lời ở giữa cảnh, không phải khung tiêu đề.
+
+---
+
+---
+
+## 12. Chuyển sang máy khác / giao cho người khác: luật chọn giọng — **HeyGen là MẶC ĐỊNH khi máy không có khoá Gemini**
+
+**Giọng HeyGen dùng tốt — người Việt nghe đúng.** Chủ dự án đã nghe trực tiếp tệp của `Son Tran` (09/11/2026) và xác nhận đọc đúng, không cần thay. Vì vậy HeyGen là **mặc định**, không phải phương án dự phòng.
+
+**Luật chọn, theo đúng thứ tự — kiểm cái đầu tiên đúng rồi dừng:**
+
+| # | Điều kiện trên máy người nhận | Giọng dùng | Ghi chú |
+|---|---|---|---|
+| 1 | **Máy KHÔNG có khoá Gemini** (không có `GEMINI_API_KEY`, không có `showcase/.env` có khoá, không có `backend/.env`) **và HeyGen đăng nhập được** | **HeyGen — MẶC ĐỊNH** (`Son Tran`) | Đây là đường chính khi bàn giao. Không đòi khoá Gemini, không hỏi thêm |
+| 2 | **Máy CÓ khoá Gemini** | **Gemini Achird** (giọng chuẩn của dự án) | Muốn HeyGen thì đổi bằng cờ/`voice.name`; mặc định vẫn Achird vì đã qua nhiều video |
+| 3 | Máy không có khoá Gemini **và** HeyGen không dùng được (chưa đăng nhập, hết hạn mức giọng, không có giọng Việt) | **DỪNG — xin khoá Gemini của chính người dùng** theo 12.3 | Bắt buộc; không tự hạ cấp giọng |
+
+**Không bao giờ** tự hạ xuống TTS hệ điều hành / Kokoro / engine rẻ khác để “cho xong”: chất lượng tiếng Việt không đạt và người nhận phải làm lại.
+
+Cách kiểm “máy có khoá Gemini chưa” (không in khoá, chỉ in độ dài):
+
+```powershell
+# Windows
+py -c "import sys; sys.path.insert(0,'showcase/studio/lib'); import config; k,m=config.gemini_config(); print(len(k), m)"   # lỗi/thiếu → không có khoá
+```
+```bash
+# macOS/Linux
+showcase/.venv/bin/python -c "import sys; sys.path.insert(0,'showcase/studio/lib'); import config; k,m=config.gemini_config(); print(len(k), m)"
+```
+
+Thiếu khoá (hàm ném lỗi `chưa có khoá Gemini`) → **đi nhánh 1 (HeyGen)**. Có khoá (in ra số ≥ 20) → **nhánh 2 (Achird)**.
+
+### 12.1 Bước 1 — kiểm HeyGen dùng được không (2 phút, làm trước khi chọn giọng)
+
+```bash
+heygen auth status                    # đăng nhập chưa, gói free hay trả tiền, hạn OAuth
+heygen voice list --engine orca --limit 100 --language Vietnamese --human
+```
+
+- Có giọng Việt (`Son Tran`) **và** `auth status` không lỗi → **dùng HeyGen**, sang 12.2.
+- Chưa đăng nhập → `heygen auth login --oauth` (bấm link trong 5 phút) hoặc đặt `HEYGEN_API_KEY`.
+- Không có giọng Việt / lệnh trả `insufficient credit` / `not allowed` cho giọng → sang 12.3 (xin khoá Gemini).
+
+Đừng suy ra từ việc “avatar video bị chặn” là “giọng cũng mất”: hạn mức **render avatar** (`AVATAR_IV_…_LIMIT_REACHED`, `MOVIO_PAYMENT_INSUFFICIENT_CREDIT`) là chuyện khác với quyền dùng **giọng**. Đo 09/11/2026: avatar hết hạn mức nhưng **giọng vẫn chạy free**.
+
+### 12.2 Dùng giọng HeyGen — ĐƯỜNG MẶC ĐỊNH khi máy không có khoá Gemini
+
+**ĐO NGÀY 09/11/2026 — gói `free` của Locaith, giọng `Son Tran` (`0132f85950a94d11ba180f885101bf84`, Vietnamese, male, engine `orca`):**
+
+| Phép đo | Kết quả |
+|---|---|
+| Gọi TTS thuần (`heygen voice speech create`, không avatar) | **THÀNH CÔNG, exit 0** — trả `audio_url` + `duration` + `word_timestamps` |
+| Hai lần `--force-regenerate` với text khác nhau | **cả hai exit 0**, mỗi lần một `id` mp3 khác (`f0a50521…`, `9cbca5e9…`), hash MD5 khác nhau → **thật sự sinh mới, không lấy cache** |
+| Hạn mức giọng ở gói free | **CHƯA CHẠM** sau 5 lần gọi liên tiếp. Không có lỗi `insufficient credit` / `not allowed` cho giọng |
+| Ép `--engine starfish` | **BỊ CHẶN**: `This workspace requires Orca for public voices. Select Orca or choose another voice.` → dùng engine mặc định `orca` |
+| Ép `--engine heygen_voice` | chạy được nhưng vẫn trả `engine: orca` (không âm thầm đổi engine khác) |
+| Tách rời hạn mức avatar | avatar hết hạn mức nhưng **giọng vẫn chạy free** — đã kiểm riêng từng cái |
+| Chủ dự án nghe trực tiếp | **“mình là người Việt, mình nghe vẫn đúng”** (09/11/2026) → chốt dùng làm mặc định |
+
+**Kết luận: giọng Son Tran dùng được MIỄN PHÍ để tạo tiếng (TTS thuần), độc lập với hạn mức render avatar.** Lệnh:
+
+```bash
+# tạo tiếng (không cần avatar, không tốn hạn mức render)
+heygen voice speech create \
+  --text "Câu cần đọc" \
+  --voice-id 0132f85950a94d11ba180f885101bf84 \
+  --language vi --force-regenerate
+# → data.audio_url (mp3) + data.duration + data.word_timestamps[]  ← có sẵn mốc từng từ, KHÔNG cần Whisper
+```
+
+Ghép vào xưởng: tải `audio_url` về, đặt tên `run/voice/lines/<scene-id>.wav` (hoặc `.mp3` rồi ffmpeg chuyển WAV 48 kHz mono), rồi bỏ qua bước TTS Gemini; **dùng luôn `word_timestamps[]`** thay cho Whisper để cắt mốc từng cảnh và xuất `.srt`. Nếu cần hình người nói thì mới dùng `avatar video create` (tốn hạn mức render + watermark + tối đa 720p).
+
+**Ghi chú kỹ thuật về từ tiếng Anh lẫn trong câu Việt:** máy nghe lại (Whisper) từng ghi `lead` → *list/lit*, `tab` → *táp*. Chủ dự án đã nghe bằng tai và xác nhận **đọc đúng** — nên coi đây là **giới hạn của máy nghe**, không phải lỗi giọng. Vẫn giữ thói quen tốt: từ tiếng Anh quan trọng (`lead`, `tab`, `booking`, `Sales`, `TMS`) thì khai cách đọc (`{lead|lít}`, `{tab|táp}`) cho chắc, và nghe 10 giây đầu bằng tai trước khi dựng cả bài.
+
+Ghi vào GHI-CHU: giọng nào (`Son Tran` + engine `orca`), gói nào, ngày kiểm, và những từ đã khai cách đọc.
+
+Giới hạn đã gặp ở gói free (ghi để báo trước, không phải lý do để nghi giọng): **watermark HeyGen**, **tối đa 720p**, và hạn mức render avatar theo engine.
+
+### 12.2b Đã nối vào mã xưởng — bật/tắt bằng một dòng trong `spec.json`
+
+Luật ở mục 12 **đã được cài trong mã**, không chỉ nằm trên giấy:
+
+| Tệp | Vai trò |
+|---|---|
+| `showcase/tts/heygen_tts.py` | `synth(text, voice=…)` → gọi `heygen voice speech create` (TTS thuần, **không avatar**) → tải mp3 → trả **WAV 24 kHz mono**; cùng chữ ký với `gemini_tts.synth` nên `voice.py` dùng thay được. Thêm `word_timestamps()` để lấy mốc từ do HeyGen trả sẵn. Trên Windows tự gọi qua `wsl.exe -d Ubuntu-24.04 -- /root/.local/bin/heygen` |
+| `showcase/studio/lib/voice.py` → `pick_backend(spec)` | `voice.provider`: `"heygen"` / `"gemini"` / `"auto"` (mặc định). `auto` = có khoá Gemini → Gemini; không có khoá mà HeyGen đăng nhập được → **HeyGen** |
+
+Khai trong `spec.json`:
+
+```json
+"voice": { "name": "Son Tran", "provider": "auto" }     // auto = theo luật mục 12
+"voice": { "name": "Son Tran", "provider": "heygen" }    // ép HeyGen
+"voice": { "name": "Achird",   "provider": "gemini" }    // ép Gemini
+```
+
+**Đo thật (09/11/2026):**
+
+| Phép đo | Kết quả |
+|---|---|
+| `heygen_tts.synth()` đứng riêng | `available: True · logged_in: True` · **170.606 bytes WAV · RIFF: True** · `word_timestamps` trả về đúng (`Chào` 0,299–0,512 s …) |
+| Chọn giọng khi **máy không có khoá Gemini** (giả lập: `.env` trống + trỏ `BACKEND` vào đường dẫn không tồn tại) | `auto -> heygen` |
+| Chọn giọng khi **máy có khoá Gemini** (máy hiện tại) | `auto -> gemini` |
+| Dựng **video thật** bằng giọng HeyGen (`work/spec-heygen.json`, 3 cảnh, ép `provider: heygen`) | nhật ký ghi `giọng đọc: HeyGen (Son Tran) — máy không có khoá Gemini`; **`đoạn 1: lần đọc 1 · 16,3 s · khớp 92%`** (Whisper nghe lại vẫn dùng được với giọng HeyGen) |
+| Thành phẩm | `work/run-heygen/out/thu-giong-heygen-16x9.mp4` · **1920×1080 · 19,63 s · 8,6 MB · có tiếng** · âm lượng **−14,0 LUFS**, đỉnh **−1,4 dBFS** · phụ đề so tiếng **khớp 92%**, lệch trung vị **−0,003 s**, p90 0,02 s · `hyperframes check: ổn` |
+
+Ảnh duyệt 3 cảnh đã mở (`work/run-heygen/out/contact-16x9.jpg`): chữ caption một lớp, không đè, không tràn.
+
+### 12.3 Khi HeyGen không free — bắt buộc khoá Gemini của chính người dùng
+
+1. **Cài đủ bộ** theo mục 9 (Python 3.11+, Node 20+, ffmpeg/ffprobe, Chrome) — máy Mac xem mục 10.
+2. **Tạo sẵn tệp `.env` có chỗ trống** ngay trong thư mục xưởng, để người nhận chỉ việc dán khoá vào:
+   - Windows: `showcase\.env`  ·  macOS/Linux: `showcase/.env`
+   - Nội dung (chép nguyên, chỉ thay dòng khoá):
+
+     ```ini
+     # DÁN KHOÁ GEMINI VÀO DÒNG DƯỚI ĐÂY (thay cả cụm PASTE_KEY_HERE)
+     # Lấy khoá: https://aistudio.google.com/apikey  →  "Create API key"  →  copy
+     GEMINI_API_KEY=PASTE_KEY_HERE
+     GEMINI_MODEL=gemini-3.8-flash
+     ```
+
+   Xưởng đọc khoá theo thứ tự: biến môi trường → `GEMINI_KEY_FILE` → `showcase/.env` → `showcase/studio/.env` → `backend/.env` (`showcase/gemini_key.py`). Đặt trong `showcase\.env` là chạy được ngay, **không cần backend Locaith**.
+3. **Mở sẵn trang lấy khoá trên trình duyệt của máy họ:** `https://aistudio.google.com/apikey` (trang get API key). Để họ **tự đăng nhập** bằng tài khoản Google của họ — người giao **không** đăng nhập hộ, không dùng khoá của mình cho máy người khác.
+4. **Nói đúng một câu hướng dẫn:** *“Anh/chị bấm Create API key, copy khoá, rồi dán vào dòng `GEMINI_API_KEY=` trong tệp `showcase\.env` (đang mở sẵn), lưu lại — hệ thống tự chạy tiếp.”*
+5. **Mở sẵn công cụ chờ khoá** (12.4) — nó canh tệp `.env`, thấy khoá hợp lệ là **tự chạy tiếp** bản dựng, không phải bấm gì thêm.
+
+Giọng dùng ở nhánh này: **Gemini TTS `gemini-3.8-flash-tts`, giọng Achird** (giọng Việt đã nghe kiểm), `loudnorm` về −17 LUFS như mục 6.
+
+### 12.4 Công cụ chờ khoá — `showcase/studio/cho-khoa.ps1` (Windows)
+
+Chạy một lần, để nguyên cửa sổ; nó kiểm tra mỗi 2 giây:
+
+```powershell
+# cho-khoa.ps1 — chờ khoá Gemini trong .env rồi chạy tiếp
+param(
+  [string]$EnvFile = "$PSScriptRoot\..\.env",
+  [string]$Spec    = "",
+  [string]$Run     = "",
+  [string]$Formats = "16x9",
+  [int]$TimeoutPhut = 60
+)
+$het = (Get-Date).AddMinutes($TimeoutPhut)
+Write-Host "[i] Dang cho khoa Gemini trong: $EnvFile"
+Write-Host "    Lay khoa: https://aistudio.google.com/apikey  (dang nhap bang tai khoan cua ban)"
+while ((Get-Date) -lt $het) {
+  if (Test-Path $EnvFile) {
+    $dong = Get-Content $EnvFile -ErrorAction SilentlyContinue |
+            Where-Object { $_ -match '^\s*GEMINI_API_KEY\s*=' } | Select-Object -First 1
+    if ($dong) {
+      $khoa = ($dong -split '=', 2)[1].Trim().Trim('"').Trim("'")
+      if ($khoa.Length -ge 20 -and $khoa -notmatch 'PASTE_KEY_HERE') {
+        Write-Host "[OK] Da thay khoa (dai $($khoa.Length) ky tu). Chay tiep..."
+        $py = Join-Path $PSScriptRoot "..\.venv\Scripts\python.exe"
+        $studio = Join-Path $PSScriptRoot "studio.py"
+        if ($Spec) { & $py $studio make --spec $Spec --run $Run --formats $Formats }
+        else       { Write-Host "[i] Chua co --Spec, chi kiem khoa."; & $py -c "import sys;sys.path.insert(0,r'$PSScriptRoot\lib');import config;k,m=config.gemini_config();print('[OK] khoa dai',len(k),'| model',m)" }
+        exit 0
+      }
+    }
+  }
+  Start-Sleep -Seconds 2
+}
+Write-Host "[X] Het $TimeoutPhut phut ma chua thay khoa hop le trong $EnvFile"
+exit 1
+```
+
+Chạy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File showcase\studio\cho-khoa.ps1 `
+  -EnvFile "C:\duong\dan\showcase\.env" -Spec "C:\duong\dan\spec.json" -Run "C:\duong\dan\run"
+```
+
+macOS/Linux: cùng logic bằng bash (vòng `while` + `grep '^GEMINI_API_KEY='` + `wc -c`, thấy khoá thì gọi `studio.py make`). Lưu ý tệp `.ps1`/`.cmd` phải **CRLF** và **không BOM**, tệp `.sh` phải **LF**, nếu không shell báo lỗi ký tự `\r`.
+
+### 12.5 Cổng kiểm sau khi chốt giọng
+
+- [ ] Ghi rõ trong GHI-CHU: **giọng nào** (HeyGen `voice_id` + gói, hay Gemini Achird) và **vì sao chọn** (free hay không free).
+- [ ] Nếu dùng Gemini: `python -c "import config; k,m=config.gemini_config(); print(len(k), m)"` trong `studio/lib` → in độ dài ≥ 20 và `gemini-3.8-flash`, **không in khoá**.
+- [ ] Nghe 10 giây đầu bằng tai: đúng dấu tiếng Việt, đọc đúng tên riêng theo `brand.pronounce`.
+- [ ] Video đầu tiên trên máy mới: **nghe bằng tai** rồi mới dựng hàng loạt (máy không thay được tai người).
+- [ ] Không đưa khoá của mình cho máy người khác; không commit `.env`; không in khoá ra log (`[khoá]` đã được thay tự động khi lỗi HTTP).
+
+### 12.6 Nhạc nền: Mặc định HeyGen, tự động chọn nhạc phù hợp theo từng video
+
+Hệ thống sử dụng **kho nhạc HeyGen làm nguồn nhạc nền mặc định** (hoàn toàn miễn phí, không cần khoá Gemini API).
+
+**1. NGUYÊN TẮC: TỰ ĐỘNG CHỌN NHẠC PHÙ HỢP TỪNG VIDEO (KHÔNG CỐ ĐỊNH MỘT BÀI)**
+Không dùng cố định một bản nhạc cho mọi video. Tùy theo đề bài, tính chất, chủ đề và phong cách (`style.preset`, tiêu đề) của từng video, hệ thống sẽ **tự động sinh từ khoá mô tả và tìm kiếm bản nhạc nền tương ứng** từ catalog của HeyGen:
+
+| Thể loại & Chủ đề video | Tính chất nhạc nền tự động chọn | Mô tả tìm kiếm tự động |
+|---|---|---|
+| **Hướng dẫn / Đào tạo / Nội bộ** | Êm dịu, tối giản, piano ấm, marimba nhẹ, **không trống**, chừa trọn không gian cho giọng nói | `soft corporate tutorial underscore, warm piano, light marimba, no drums, unobtrusive, leaves space for a voice-over` |
+| **Sản phẩm / Công nghệ / App** | Hiện đại, tối giản, synth trong trẻo, năng động, thanh lịch | `uplifting minimal tech, soft synth, clean, modern, no drums` |
+| **Bất động sản / Cảm xúc / Luxury** | Điện ảnh, piano sâu lắng, giao hưởng nhẹ nhàng, sang trọng, chiều sâu | `cinematic warm piano, emotional, slow build, elegant` |
+| **Sự kiện / Kỷ niệm / Tầm nhìn** | Truyền cảm hứng, dàn dây và piano nâng dần cảm xúc, trang trọng | `inspirational corporate, gentle build, strings and piano` |
+| **Trẻ trung / Sáng tạo / F&B** | Vui tươi, nhịp điệu sinh động, marimba thân thiện, tươi mới | `playful light marimba, friendly, upbeat but soft` |
+| **Tài chính / Kế toán / Báo cáo** | Trầm ấm, đáng tin cậy, nhịp đập ổn định, chuyên nghiệp | `calm professional ambient, subtle pulse, trustworthy` |
+
+Nếu người làm muốn đổi sang gu nhạc riêng cho một video cụ thể, chỉ cần khai trực tiếp vào `spec.json`:
+```json
+"music": {
+  "provider": "heygen",
+  "query": "chill lofi hip hop beat, cozy, study, relaxed",
+  "volume": 0.11
+}
+```
+
+**2. BẢNG ƯU TIÊN NGUỒN NHẠC:**
+
+| # | Tình huống | Nguồn nhạc | Ghi chú |
+|---|---|---|---|
+| 1 | Chủ dự án **chỉ định bài** (`music.file`) | **Tệp của chủ dự án** | Luôn ưu tiên tuyệt đối |
+| 2 | Mặc định hoặc không có khoá Gemini (`music.provider = "heygen"` hoặc `"auto"`) | **Catalog nhạc HeyGen** (`heygen audio sounds list`) | **MẶC ĐỊNH**: Tự động tìm bài khớp với tính chất video, miễn phí |
+| 3 | Người dùng ép dùng Lyria (`music.provider = "lyria"`) | **Lyria 3 Pro** (`lyria-3-pro-preview`) | Chỉ dùng khi người dùng yêu cầu riêng và máy có khoá Gemini API |
+| 4 | Không nhạc | Tắt nhạc | Khi spec không khai trường `music` hoặc đặt `music: null` |
+
+**3. CƠ CHẾ HOẠT ĐỘNG & CỔNG KIỂM TRA:**
+- **Tìm kiếm & Tải:** Module `showcase/studio/lib/heygen_music.py` gọi HeyGen CLI tìm các bản nhạc khớp với mô tả chủ đề, tự động chọn bản có độ dài tốt và điểm tương đồng cao nhất, sau đó tải về bộ đệm dự án.
+- **Tự động lặp (Looping):** Động cơ `music.make_bed()` tự động cắt đầu, tạo đuôi kết và lặp thân bài bằng crossfade cho vừa khít độ dài video (dù video dài 30 giây hay 4 phút đều chạy liền mạch, không ngắt quãng).
+- **Âm lượng chuẩn:** Đặt `volume: 0.11` (hoặc 0,08–0,12 tùy bản). Đo lại âm lượng sau khi ghép: đích **−17 … −14 LUFS**, đỉnh < 0 dB. Bắt buộc nghe 15 giây đầu bằng tai: nếu thấy nhạc lấn giọng đọc thì giảm `volume`, **không tăng âm lượng giọng**.
