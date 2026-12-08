@@ -1,6 +1,17 @@
 # Changelog
 
 
+## 0.7.26 - 2026-12-08
+
+- **Context is no longer trimmed in small bites — the bug that burned money on a Claude API key.** On long tasks with a 1M-token model the context sits at the 400k cap. Once the old tool results had all been trimmed, every model call trimmed the 1–3 results that had just aged out (freeing 223 to ~1,700 tokens — the repeated "Trimmed 1 old tool results" lines) and never summarized, because the check compared an estimate (~275k) with the real token count (~400k). Each trim changed the history in the middle of the conversation, so the provider had to write the whole ~400k-token prompt into its cache again instead of reading it, and a cache write costs 25× a cache read on Claude Sonnet / Opus 5.5. In the reported chat, ~93% of the API cost was cache writes; the model's own output was under 4%.
+  - An automatic trim now happens only when it frees at least 15% of the current context. Otherwise the history is left as it is (the cache stays valid) and aged results pile up until one worthwhile round.
+  - When the compaction threshold is reached and trimming cannot make that much room, the conversation is summarized once instead (the verbatim tail stays under ~30% of the threshold): the context drops from ~400k to well under half the threshold, and the following hundreds of calls read the cache.
+  - The decision uses one scale: the real token count is converted to the estimate's scale for the "still over the threshold?" check and for the summary's tail budget.
+  - Results shorter than their "trimmed" line (such as "File written.") are never replaced; trimming them made the context longer.
+  - Claude (official API): a cache breakpoint at the end of the system prompt, so the tool definitions and the system prompt are still read from the cache when the history changes. Three breakpoints per request (the limit is four); gateways that reject `cache_control` still get a plain string.
+  - `/compact` and compaction after a context overflow are unchanged. `locaith-cli` runs the same core.
+- Tests: 4,220 pass, 6 skipped (281 files), including 8 new cases built on the shape of the reported chat (heavy file writes, old results already trimmed, real tokens = 1.2 × estimate + 60k). Run against 0.7.25, 6 of the 8 fail (no summary; 71 history edits in 150 calls; a trim on every one of 60 calls). Typecheck clean (extension, webview, browser). Details: `extension/docs/changes/ctx-no-nibble-cache.md`.
+
 ## 0.7.25 - 2026-12-07
 
 - **Vietnamese administrative documents (Decree 30) now work with EVERY model, not just Locaith.** The skill was hidden from other providers (`providers: [locaith]`), so Claude / ChatGPT / Gemini wrote these documents from memory and frequently missed the horizontal rule lines or underlined the whole line instead of the 1/3–1/2 the format requires. The restriction is gone, the shared constitution tells every model to load the skill first, and two hidden tools do the layout: `write_docx_nd30` (you give the content; it draws every rule at the measured length — motto = text width, agency and summary = 0.42 of the text, full width above the address block, none under "V/v" — then re-checks the file it just wrote) and `check_docx_nd30` (measures any .docx, including ones built by other tools, and names the defect in cm and %). Rule lines are paragraph borders, never underlined text. It refuses to overwrite Word files the user has edited by hand, unless asked.

@@ -12,7 +12,7 @@ import type { CompactInfo } from '../../shared/protocol';
 import type { ChatMessage, ContentBlock, LLMProvider } from '../types';
 import { sliceSafe } from '../textSafe';
 import { assembleSummary, extractFacts, narrativePrompt, requestBudgetChars } from './compactSummary';
-import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, KEEP_TAIL_MIN_MESSAGES, KEEP_TAIL_RATIO, type CompactTuning } from './compactTuning';
+import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, KEEP_TAIL_MIN_MESSAGES, KEEP_TAIL_RATIO, TRIM_MIN_FREED_RATIO, type CompactTuning } from './compactTuning';
 import { estimateMessagesTokens } from './tokens';
 import { clearOldToolResults } from './toolResultClearing';
 import { t, type Lang } from './strings';
@@ -388,6 +388,9 @@ export async function compactIfNeeded(
   const estimated = estimateMessagesTokens(session.messages) + RESERVE;
   // Quyết định ngưỡng dùng số token THẬT của lần gọi gần nhất (gồm system + công cụ); còn số «giải phóng» chỉ dùng MỘT thước đo (ước lượng tin nhắn) cho cả trước lẫn sau.
   const before = Math.max(session.lastContextTokens, estimated);
+  // (0.7.26) Hệ số quy token THẬT (gồm system + công cụ; ước lượng còn hụt với mã/JSON) về thước ƯỚC LƯỢNG tin nhắn: mọi so sánh với ngưỡng dùng MỘT thước.
+  // Trước đó bậc 2 so ước lượng SAU LƯỢC với ngưỡng THẬT → ngữ cảnh thật 400k mà ước lượng chỉ 275k là «đã dưới ngưỡng»: không bao giờ tóm tắt, chỉ lược lắt nhắt mỗi lần gọi.
+  const toEst = before > 0 ? Math.min(1, estimated / before) : 1;
   const threshold = effectiveCompactThreshold(o.contextWindow, o.compactAt, tuning);
   const needCompact = !!o.force || before >= threshold;
 
@@ -396,13 +399,17 @@ export async function compactIfNeeded(
   const lastMsg = session.messages[session.messages.length - 1];
   const midToolLoop = !!lastMsg && lastMsg.role === 'user' && lastMsg.content.some((b) => b.type === 'tool_result');
   const deferClear = !needCompact && midToolLoop && !!o.provider.capabilities?.thinkingBoundToPrefix;
-  // (0.7.7) Chạm ngưỡng nén bị TRẦN chặn (cửa sổ lớn): lược xuống ~93% ngưỡng chứ không sát ngưỡng — xem autoClearTarget. Các trường hợp còn lại: đích theo phần trăm cửa sổ như cũ.
+  // (0.7.7) Chạm ngưỡng nén bị TRẦN chặn (cửa sổ lớn): lược xuống ~78% ngưỡng chứ không sát ngưỡng — xem autoClearTarget. Các trường hợp còn lại: đích theo phần trăm cửa sổ như cũ.
   const targetTokens = needCompact ? autoClearTarget({ contextWindow: o.contextWindow, compactAt: o.compactAt, threshold, estimated, before, force: !!o.force }) : undefined;
+  // (0.7.26) Đợt lược TỰ ĐỘNG chỉ được áp khi nó giải phóng ≥ TRIM_MIN_FREED_RATIO (15%) ngữ cảnh hiện tại. Không đạt → không lược gì (bộ nhớ đệm còn nguyên);
+  // nếu đã chạm ngưỡng nén thì bậc 2 tóm tắt một lần cho gọn. /compact và tràn ngữ cảnh (force) lược mạnh như cũ.
+  const acceptAtMost = o.force ? undefined : Math.floor(estimated * (1 - TRIM_MIN_FREED_RATIO));
   const cleared = deferClear ? { cleared: 0, tokensBefore: estimated, tokensAfter: estimated } : clearOldToolResults(session, {
     contextWindow: o.contextWindow,
     clearAtPercent: tuning.clearAtPercent,
     targetPercent: tuning.clearTargetPercent,
     ...(targetTokens !== undefined ? { targetTokens } : {}),
+    ...(acceptAtMost !== undefined ? { acceptAtMost } : {}),
     keepRecentResults: tuning.keepRecentResults,
     lang: o.language,
     force: needCompact,
@@ -415,14 +422,15 @@ export async function compactIfNeeded(
   };
   if (!needCompact) return done(0);
 
-  // Bậc 2: tóm tắt — khi buộc, hoặc khi lược rồi mà vẫn chưa xuống dưới ngưỡng.
+  // Bậc 2: tóm tắt — khi buộc, hoặc khi (sau bậc 1) ngữ cảnh vẫn chưa xuống dưới ngưỡng. (0.7.26) So cùng thước: ngưỡng thật quy về ước lượng.
   const afterClear = estimateMessagesTokens(session.messages) + RESERVE;
-  if (!o.force && afterClear < threshold) return done(0);
+  if (!o.force && afterClear < threshold * toEst) return done(0);
   // Nén do người dùng gọi hoặc do tràn: vẫn giữ `keepRecentMessages` nhưng không quá nửa hội thoại, để /compact luôn làm được gì đó.
   const keep = o.keepRecentMessages ?? tuning.keepRecentMessages;
   const keepCount = o.force ? Math.min(keep, Math.max(2, Math.floor(session.messages.length / 2))) : keep;
   // 0.7.22: phần đuôi giữ nguyên văn không quá ~30% ngưỡng nén (ít nhất 4 tin) — một lần nén giải phóng nhiều, không phải vài lượt lại nén một ít
-  const keepRecentMessages = keepWithinBudget(session.messages, keepCount, Math.floor(threshold * KEEP_TAIL_RATIO), Math.min(KEEP_TAIL_MIN_MESSAGES, keepCount));
+  // (0.7.26) ngân sách đuôi tính trên thước ước lượng (ngưỡng thật × toEst) — trước đó 30% ngưỡng THẬT đem so với token ƯỚC LƯỢNG nên đuôi giữ lại dài hơn dự tính
+  const keepRecentMessages = keepWithinBudget(session.messages, keepCount, Math.floor(threshold * KEEP_TAIL_RATIO * toEst), Math.min(KEEP_TAIL_MIN_MESSAGES, keepCount));
   // Chưa có mốc cắt hợp lệ (lần chạy còn ngắn) → đừng bật dòng "Đang nén" rồi không làm gì.
   if (o.keepRecentUserTurns === undefined && cutIndexKeepingRecent(session.messages, keepRecentMessages) <= 1) return done(0);
   await o.onStart?.(); // (lane:hooks) onStart có thể bất đồng bộ (hook PreCompact)

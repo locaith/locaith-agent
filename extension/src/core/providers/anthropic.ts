@@ -538,7 +538,9 @@ export class AnthropicProvider implements LLMProvider {
       messages,
       stream: true,
     };
-    if (!isBlank(req.system)) params.system = req.system;
+    // (0.7.26) Host chính thức: thêm điểm cache tường minh ở CUỐI system (bộ nhớ đệm xếp công cụ → system → tin nhắn, nên điểm này giữ cả định nghĩa công cụ).
+    // Khi lịch sử bị sửa (lược, tóm tắt, bỏ suy luận cũ) thì phần công cụ + system vẫn đọc từ cache thay vì ghi lại từ đầu. Tổng điểm cache ≤ 3 (giới hạn API là 4).
+    if (!isBlank(req.system)) params.system = this.isOfficialHost() && !state.noCache ? [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }] : req.system;
     if (tools.length > 0) {
       params.tools = tools;
       if (forbidTools) params.tool_choice = { type: 'none' };

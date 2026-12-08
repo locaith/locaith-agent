@@ -42,6 +42,11 @@ export interface ClearOptions {
   force?: boolean;
   /** Token dự phòng cộng vào ước lượng (system prompt, công cụ…). Mặc định 3000 như compaction.ts. */
   reserveTokens?: number;
+  /**
+   * (0.7.26) Chỉ lược khi đợt lược đưa được ước lượng xuống ≤ mức này (token ƯỚC LƯỢNG); không đạt → KHÔNG đổi gì (không bật historyEdited).
+   * Một đợt lược nhỏ không đáng: nó làm cả tiền tố mất bộ nhớ đệm prompt mà chỉ giải phóng vài trăm token (xem TRIM_ACCEPT_RATIO).
+   */
+  acceptAtMost?: number;
 }
 
 export interface ClearResult {
@@ -142,18 +147,26 @@ export function clearOldToolResults(session: SessionState, o: ClearOptions): Cle
   if (!o.force && before < start) return none;
   const target = o.targetTokens !== undefined && Number.isFinite(o.targetTokens) ? Math.max(0, o.targetTokens) : (o.contextWindow * Math.max(0, Math.min(o.targetPercent, o.clearAtPercent || o.targetPercent))) / 100;
 
+  // (0.7.26) LẬP KẾ HOẠCH trước, chưa đụng lịch sử: đợt lược chỉ được áp khi nó đáng (acceptAtMost). Bỏ qua kết quả mà dòng «đã lược» không ngắn hơn
+  // (kết quả nhỏ như «đã ghi tệp»): lược chúng chỉ làm ngữ cảnh DÀI ra và phá bộ nhớ đệm.
   const uses = toolUseIndex(session.messages);
+  const plan: Array<{ block: ToolResultBlock; text: string }> = [];
   let running = before;
-  let cleared = 0;
   for (const c of clearableResults(session.messages, o.keepRecentResults)) {
     if (running <= target) break;
-    const was = estimateBlockTokens(c.block);
-    c.block.content = clearedResultText(c.block, uses.get(c.block.toolUseId), o.lang);
-    c.block.images = undefined;
-    running -= was - estimateBlockTokens(c.block);
-    cleared++;
+    const text = clearedResultText(c.block, uses.get(c.block.toolUseId), o.lang);
+    const saved = estimateBlockTokens(c.block) - estimateBlockTokens({ ...c.block, content: text, images: undefined });
+    if (saved <= 0) continue;
+    running -= saved;
+    plan.push({ block: c.block, text });
   }
-  if (cleared === 0) return none;
+  if (plan.length === 0) return none;
+  if (o.acceptAtMost !== undefined && running > o.acceptAtMost) return none;
+  for (const p of plan) {
+    p.block.content = p.text;
+    p.block.images = undefined;
+  }
+  const cleared = plan.length;
   // Giữa vòng công cụ (tin cuối chứa tool_result): khối suy luận có chữ ký của tin assistant đang chờ kết quả phải còn nguyên trong lịch sử đã lưu. Ở ranh giới lượt: xoá hết như cũ.
   const last = session.messages[session.messages.length - 1];
   const midToolLoop = !!last && last.role === 'user' && last.content.some((b) => b.type === 'tool_result');

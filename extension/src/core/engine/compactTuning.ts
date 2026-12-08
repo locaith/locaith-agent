@@ -41,6 +41,15 @@ export const AUTO_CAP_WINDOW_ABOVE = 400_000;
 export const CLEAR_TO_RATIO = 0.78;
 
 /**
+ * 0.7.26: một đợt LƯỢC tự động chỉ được làm khi nó giải phóng ít nhất tỉ lệ này của ngữ cảnh hiện tại (15%: ~60k token ở trần 400k). Không đạt thì KHÔNG lược —
+ * lịch sử giữ nguyên, bộ nhớ đệm prompt còn nguyên; các kết quả cũ đi cứ dồn lại tới khi đủ một đợt lớn, hoặc tới ngưỡng nén thì TÓM TẮT luôn một lần.
+ * Vì sao: mỗi lần sửa lịch sử là cả tiền tố phải ghi lại vào bộ nhớ đệm (Claude Sonnet/Opus 5.5: giá ghi gấp 25 lần giá đọc). Khi kết quả công cụ cũ đã lược gần hết
+ * và ngữ cảnh chủ yếu là lệnh gọi công cụ (nội dung write_file…), dòng «đã lược» và chữ, mỗi lượt chỉ còn lược được 1–3 kết quả vừa cũ đi: phiên 07–08/12/2026 trên
+ * Claude Sonnet 5.5 (khoá API) lược như thế gần như MỌI lần gọi, mỗi lần giải phóng 223–1.765 token mà ghi lại ~400k token → ~93% chi phí của phiên là tiền ghi cache.
+ */
+export const TRIM_MIN_FREED_RATIO = 0.15;
+
+/**
  * 0.7.22: khi TÓM TẮT, phần đuôi giữ nguyên văn không vượt tỉ lệ này của ngưỡng nén (tính bằng token ước lượng), ít nhất `KEEP_TAIL_MIN_MESSAGES` tin.
  * Trước đó giữ cứng 20 tin: khi 20 tin cuối nặng (kết quả công cụ dài) thì tóm tắt xong vẫn sát ngưỡng → vài lượt sau lại nén, mỗi lần chỉ giải phóng ít token.
  */
