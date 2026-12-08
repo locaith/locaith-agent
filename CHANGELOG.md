@@ -1,6 +1,12 @@
 # Changelog
 
 
+## locaith-cli 0.4.12 - 2026-12-08 (PyPI)
+
+- **Long runs on a Claude API key no longer burn money on cache writes.** The CLI shares its core with the VS Code extension and had the same bug fixed in extension 0.7.26: at the 400k compaction cap, once the old tool results were trimmed, every model call trimmed one or two more results and never summarized, so the whole prompt was written to the provider's cache again on every call (a cache write costs 25× a cache read on Claude Sonnet / Opus 5.5). An automatic trim now has to free at least 15% of the context; otherwise the conversation is summarized once, and Claude requests keep the tool definitions and system prompt cached when the history changes.
+- The CLI also picks up the rest of the shared core since 0.4.11 (extension 0.7.8 – 0.7.26), for example Decree-30 documents for every model and the smaller fixes listed in those entries.
+- `pip install -U locaith-cli`.
+
 ## 0.7.26 - 2026-12-08
 
 - **Context is no longer trimmed in small bites — the bug that burned money on a Claude API key.** On long tasks with a 1M-token model the context sits at the 400k cap. Once the old tool results had all been trimmed, every model call trimmed the 1–3 results that had just aged out (freeing 223 to ~1,700 tokens — the repeated "Trimmed 1 old tool results" lines) and never summarized, because the check compared an estimate (~275k) with the real token count (~400k). Each trim changed the history in the middle of the conversation, so the provider had to write the whole ~400k-token prompt into its cache again instead of reading it, and a cache write costs 25× a cache read on Claude Sonnet / Opus 5.5. In the reported chat, ~93% of the API cost was cache writes; the model's own output was under 4%.
