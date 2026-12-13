@@ -189,12 +189,17 @@ export function verifyBrowserPackage(dir, opts = {}) {
     check(/\/v1\/pair\/status/.test(bgCode) && /method:\s*["']POST["']/.test(bgCode), 'cầu nối hỏi kết quả ghép đôi bằng POST (Chrome không gắn Origin vào GET từ extension)');
     check(!/studio-api\.locaith|\/api\/llm\/v1|\/api\/feedback|locaith\.ai/.test(bgCode), 'dịch vụ nền KHÔNG có đường nào tới máy chủ Locaith (cầu nối chỉ nói chuyện với ứng dụng trên máy này)', 'nội dung trang đi qua cầu nối không được tới máy chủ Locaith');
     check((manifest.host_permissions ?? []).every((h) => !/127\.0\.0\.1|localhost/.test(h)), 'không xin quyền máy chủ cho 127.0.0.1 (máy chủ cầu cấp CORS cho origin tiện ích)');
-    // (0.7.20) ghép đôi do ỨNG DỤNG khởi xướng: chỉ trang /link của ứng dụng trên máy (127.0.0.1 / localhost) được gửi tin cho tiện ích — không trang web nào, không tiện ích nào khác.
+    // (0.7.20) ghép đôi do ỨNG DỤNG khởi xướng: chỉ trang /link của ứng dụng trên máy (127.0.0.1 / localhost) được gửi tin cho tiện ích — không tiện ích nào khác.
+    // (0.7.28) + đúng MỘT trang web: ERP Locaith Solo (Zalo cá nhân qua Zalo Web, xem mục Zalo bên dưới).
     const ec = manifest.externally_connectable;
     const ecMatches = Array.isArray(ec?.matches) ? ec.matches : [];
     check(
-      !!ec && ecMatches.length > 0 && ecMatches.every((m) => m === 'http://127.0.0.1/*' || m === 'http://localhost/*') && ec.ids === undefined && ec.accepts_tls_channel_id === undefined,
-      'externally_connectable chỉ khớp http://127.0.0.1/* và http://localhost/* (trang /link của ứng dụng trên máy)',
+      !!ec &&
+        ecMatches.length > 0 &&
+        ecMatches.every((m) => m === 'http://127.0.0.1/*' || m === 'http://localhost/*' || m === 'https://vanhanh.locaith.com/*') &&
+        ec.ids === undefined &&
+        ec.accepts_tls_channel_id === undefined,
+      'externally_connectable chỉ khớp http://127.0.0.1/*, http://localhost/* (trang /link của ứng dụng trên máy) và https://vanhanh.locaith.com/* (ERP)',
       JSON.stringify(ec ?? null),
     );
     check(
@@ -208,6 +213,33 @@ export function verifyBrowserPackage(dir, opts = {}) {
     }
     const linkHint = readBundledString(panel, 'set.link.hint');
     if (typeof linkHint === 'string') check(/TẮT mặc định/.test(linkHint) && /không tới máy chủ Locaith/.test(linkHint), 'mô tả cầu nối nói rõ: tắt mặc định, dữ liệu chỉ tới ứng dụng trên máy này (không tới máy chủ Locaith)', linkHint);
+  }
+
+  // ── (0.7.28) Zalo cá nhân qua Zalo Web (src/browser/zalo): chỉ trang ERP nói chuyện được với tiện ích; trước khi đọc chat.zalo.me phải có trang
+  //    xin phép nói rõ đọc gì / gửi đâu / không tự gửi; mã chạy trong Zalo Web KHÔNG BAO GIỜ tự gửi (không phát phím Enter, không bấm nút Gửi của Zalo).
+  {
+    const bgFile = manifest.background?.service_worker;
+    const bgCode = files.includes(bgFile) ? text(bgFile) : '';
+    check(/locaith\.zalo\.link/.test(bgCode) && /https:\/\/vanhanh\.locaith\.com/.test(bgCode) && /onMessageExternal/.test(bgCode), 'dịch vụ nền nhận tin Zalo chỉ từ trang ERP (https://vanhanh.locaith.com)', 'thiếu đường nối Zalo hoặc thiếu danh sách trang ERP');
+    check((manifest.content_scripts ?? []).every((c) => !(c.matches ?? []).some((m) => /zalo/.test(m))), 'không khai mã chạy sẵn cho chat.zalo.me trong manifest (chỉ đăng ký sau khi người dùng đồng ý)');
+    check(files.includes('zalo-connect.html') && files.includes('zalo-connect.js') && files.includes('zalo-content.js'), 'có trang xin phép Zalo (zalo-connect.html + .js) và mã đọc Zalo Web (zalo-content.js)');
+    const connect = files.includes('zalo-connect.html') ? text('zalo-connect.html') : '';
+    check(/<script src="zalo-connect\.js"><\/script>/.test(connect) && !/<script(?![^>]*\ssrc=)/i.test(connect), 'zalo-connect.html chỉ nạp zalo-connect.js (không có script nội tuyến)');
+    // bản nén (esbuild, charset ascii) viết chữ có dấu thành \uXXXX / \xNN: giải lại trước khi đọc câu thông báo
+    const unescape = (s) =>
+      s.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})/g, (_, a, b, c) => String.fromCodePoint(parseInt(a ?? b ?? c, 16)));
+    const connectJs = files.includes('zalo-connect.js') ? unescape(text('zalo-connect.js')) : '';
+    check(
+      /chat\.zalo\.me/.test(connectJs) && /vanhanh\.locaith\.com/.test(connectJs) && /tự bấm Enter/.test(connectJs) && /không mã hoá/.test(connectJs) && /permissions\.request/.test(connectJs),
+      'trang xin phép Zalo nói rõ: đọc chat.zalo.me, gửi về vanhanh.locaith.com, người dùng tự bấm Enter, mã nối không mã hoá; xin quyền trong cú bấm',
+      'thông báo dữ liệu phải có NGAY TRONG tiện ích trước khi tin nhắn rời máy',
+    );
+    const content = files.includes('zalo-content.js') ? text('zalo-content.js') : '';
+    check(
+      !!content && !/["']Enter["']|keyCode\s*[:=]\s*13|which\s*[:=]\s*13|btn_SentMsg_Send|requestSubmit|\.submit\(/.test(content),
+      'mã chạy trong Zalo Web không tự gửi (không phát phím Enter, không bấm nút Gửi)',
+      'người dùng phải tự bấm Enter — tiện ích chỉ điền',
+    );
   }
 
   // ── (0.7.24) góp ý 👍/👎 (src/browser/rating.ts): mã gửi góp ý tới `<máy chủ>/api/feedback`. Máy chủ đó PHẢI nằm trong host_permissions

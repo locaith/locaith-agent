@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Zalo Web (mô phỏng để kiểm thử)</title>
+<style>
+  body { font: 14px system-ui, sans-serif; display: grid; grid-template-columns: 320px 1fr; margin: 0; height: 100vh; }
+  .conv-item { padding: 8px; border-bottom: 1px solid #ddd; cursor: pointer; } .conv-item.selected { background: #e5efff; }
+  .chat-message { margin: 6px; padding: 6px 10px; border-radius: 10px; background: #eee; width: fit-content; } .chat-message.me { margin-left: auto; background: #d6e8ff; }
+  #richInput { min-height: 40px; border: 1px solid #aaa; padding: 6px; }
+</style>
+</head>
+<body>
+<!--
+  MÔ PHỎNG cấu trúc Zalo Web cho kiểm thử tiện ích (tên lớp / id như mã của Zalo Web 12/2026 — xem src/browser/zalo/dom.ts). Không phải mã của Zalo.
+  Điều khiển từ test (thế giới chính của trang): zLogin(), zIncoming(mã, tên, chữ), zTyping(mã, bật), zMine() (= người dùng bấm Enter), window.enters.
+-->
+<div id="qr">Quét mã QR để đăng nhập</div>
+<template id="appTpl">
+  <aside>
+    <div class="nav__tabs__zalo web"><div class="rel"><div class="zavatar clickable" title="Bạn Thử"><img src="https://s120-ava-talk.zadn.vn/demo/me.jpg" alt=""></div></div></div>
+    <input id="contact-search-input" type="text" data-id="txt_Main_Search" autocomplete="off">
+    <div id="conversationListId" data-id="div_TabMsg_ThrdChList"></div>
+  </aside>
+  <section>
+    <div id="header"><div class="header-title"></div></div>
+    <div id="messageViewContainer"></div>
+    <div id="chat-box-input-container-id" class="chat-box-input-container"><div id="richInput" contenteditable="true"></div></div>
+  </section>
+</template>
+<script>
+  // tài khoản của chính mình nằm trong tên cơ sở dữ liệu (cách tiện ích nhận ra tài khoản)
+  indexedDB.open('zdb_6827393651837372474_main');
+  window.enters = 0;
+  let nextMsg = 700000100;
+  let openId = null;
+  const convs = [
+    { id: '1234567890123456', name: 'Chị Lan Demo', preview: 'Chào em', unread: false, msgs: [{ id: 700000001, me: false, text: 'Chào em' }] },
+    { id: 'g99887766', name: 'Nhóm Bạn Bè', preview: 'Anh A: alo', unread: true, msgs: [] },
+    { id: '2234567890123456', name: 'Anh Minh Demo', preview: 'Bạn: Ok anh', unread: false, msgs: [{ id: 700000002, me: true, text: 'Ok anh' }] },
+    // tin CHƯA ĐỌC từ trước khi nối: không được đưa về ERP (lần đầu chỉ ghi mốc)
+    { id: '3234567890123456', name: 'Cô Hoa Demo', preview: 'Hôm qua cô nhắn rồi đó', unread: true, msgs: [{ id: 700000003, me: false, text: 'Hôm qua cô nhắn rồi đó' }] },
+  ];
+  // như Zalo Web thật: giao diện sau đăng nhập chỉ có khi đã đăng nhập
+  let list, search, view, input;
+  function renderList() {
+    const q = search.value.trim().toLowerCase();
+    list.textContent = '';
+    for (const c of convs) {
+      if (q && !c.name.toLowerCase().includes(q)) continue;
+      const el = document.createElement('div');
+      el.id = 'friend-item-' + c.id;
+      el.className = 'msg-item conv-item conv-rel ' + (c.id === openId ? 'selected' : '');
+      el.setAttribute('data-id', 'div_TabMsg_ThrdChItem');
+      el.innerHTML = '<div class="conv-item__avatar"><img alt=""></div><div class="conv-item-title__name truncate"><span class="truncate"></span></div>'
+        + '<div class="conv-item-body"><div class="conv-item-body__main truncate"></div>' + (c.unread ? '<div class="conv-item-body__action"><div class="z-noti-badge --counter"></div></div>' : '') + '</div>';
+      el.querySelector('img').src = 'https://s120-ava-talk.zadn.vn/demo/' + c.id + '.jpg';
+      el.querySelector('.conv-item-title__name .truncate').textContent = c.name;
+      el.querySelector('.conv-item-body__main').textContent = c.typing ? 'Đang soạn tin' : c.preview;
+      el.addEventListener('click', () => openConv(c.id));
+      list.appendChild(el);
+    }
+  }
+  function renderView() {
+    view.textContent = '';
+    const c = convs.find((x) => x.id === openId);
+    document.querySelector('.header-title').textContent = c ? c.name : '';
+    for (const m of c ? c.msgs : []) {
+      const row = document.createElement('div');
+      row.className = 'chat-item flx ' + (m.me ? 'me' : '');
+      const b = document.createElement('div');
+      b.id = 'bb_msg_id_' + m.id;
+      b.className = 'chat-message chat-message-v2 ' + (m.me ? 'me' : '');
+      b.setAttribute('data-component', 'bubble-message');
+      const t = document.createElement('div');
+      t.setAttribute('data-component', 'message-text-content');
+      t.innerText = m.text;
+      b.appendChild(t);
+      row.appendChild(b);
+      view.appendChild(row);
+    }
+  }
+  function openConv(id) {
+    openId = id;
+    const c = convs.find((x) => x.id === id);
+    if (c) c.unread = false;
+    search.value = '';
+    renderList();
+    renderView();
+  }
+  function wire() {
+  search.addEventListener('input', renderList);
+  // như trình soạn của Zalo: tự xử lý dán (cả xuống dòng); Enter = gửi
+  input.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = e.clipboardData.getData('text/plain');
+    input.textContent = '';
+    text.split('\n').forEach((line, i) => {
+      const d = document.createElement('div');
+      d.id = 'input_line_' + i;
+      d.textContent = line;
+      input.appendChild(d);
+    });
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { window.enters++; e.preventDefault(); } });
+  }
+  window.zLogin = () => {
+    document.getElementById('qr').remove();
+    const app = document.createElement('div');
+    app.id = 'app';
+    app.appendChild(document.getElementById('appTpl').content.cloneNode(true));
+    document.body.appendChild(app);
+    list = document.getElementById('conversationListId');
+    search = document.getElementById('contact-search-input');
+    view = document.getElementById('messageViewContainer');
+    input = document.getElementById('richInput');
+    wire();
+    renderList();
+  };
+  window.zIncoming = (id, name, text) => {
+    let c = convs.find((x) => x.id === id);
+    if (!c) { c = { id, name, msgs: [] }; }
+    else convs.splice(convs.indexOf(c), 1);
+    convs.unshift(c);
+    c.msgs.push({ id: nextMsg++, me: false, text });
+    c.preview = text;
+    c.unread = c.id !== openId;
+    renderList();
+    if (c.id === openId) renderView();
+  };
+  window.zTyping = (id, on) => { const c = convs.find((x) => x.id === id); c.typing = on; renderList(); };
+  window.zMine = () => {
+    const c = convs.find((x) => x.id === openId);
+    const text = input.innerText.replace(/\n$/, '');
+    c.msgs.push({ id: nextMsg++, me: true, text });
+    c.preview = 'Bạn: ' + text.replace(/\s+/g, ' ');
+    input.textContent = '';
+    convs.splice(convs.indexOf(c), 1);
+    convs.unshift(c);
+    renderList();
+    renderView();
+  };
+</script>
+</body>
+</html>

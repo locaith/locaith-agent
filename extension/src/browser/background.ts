@@ -8,6 +8,7 @@
 
 import { consentGate } from './consent';
 import { installLink } from './link/linkSw';
+import { installZalo } from './zalo/zaloSw';
 import { handleMenuClick, MENU_ASK, MENU_EXPLAIN, MENU_LINK, MENU_SUMMARIZE, PENDING_KEY } from './menuClick';
 
 declare const __ND_TEST__: boolean;
@@ -24,6 +25,9 @@ if (!__ND_TEST__) {
 
 // Cầu nối VS Code (src/browser/link): TẮT cho đến khi người dùng bật công tắc trong Cài đặt; chưa đồng ý thông báo dữ liệu thì không nối.
 installLink({ testBuild: __ND_TEST__ });
+
+// (0.7.28) Zalo cá nhân qua Zalo Web (src/browser/zalo): chỉ trang ERP của Locaith gửi tin được; mã đọc chat.zalo.me chỉ đăng ký sau khi người dùng đồng ý ở zalo-connect.html.
+installZalo({ testBuild: __ND_TEST__ });
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);

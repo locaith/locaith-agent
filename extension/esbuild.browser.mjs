@@ -80,7 +80,9 @@ function manifest() {
     // (0.7.20) Chỉ trang /link do ỨNG DỤNG TRÊN MÁY (VS Code, Locaith Work) phục vụ ở 127.0.0.1 / localhost được gửi tin cho tiện ích — để chuyển vé ghép đôi khi
     // người dùng bấm «Kết nối trình duyệt» trong ứng dụng. Mẫu không có cổng = mọi cổng; dịch vụ nền vẫn chỉ nhận tin từ đúng cổng cầu nối 47615–47620
     // và vẫn hỏi người dùng trước khi kết nối. Không trang web nào trên mạng gửi tin tới được.
-    externally_connectable: { matches: ['http://127.0.0.1/*', 'http://localhost/*'] },
+    // (0.7.28) + trang ERP Locaith Solo (vanhanh.locaith.com): «Zalo cá nhân qua Zalo Web» — ping, nối (token do ERP cấp), điền câu trả lời đã duyệt vào Zalo Web.
+    // Dịch vụ nền chỉ nhận tin `locaith.*` từ đúng origin đó (src/browser/zalo/protocol.ts ERP_ORIGINS); không phải quyền, không có cảnh báo khi cập nhật.
+    externally_connectable: { matches: ['http://127.0.0.1/*', 'http://localhost/*', 'https://vanhanh.locaith.com/*'] },
     content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'", sandbox: SANDBOX_CSP },
     sandbox: { pages: ['artifact-sandbox.html'] },
     commands: {
@@ -176,6 +178,8 @@ const targets = {
   artifact: { ...common, entryPoints: { artifact: at('src/browser/artifactViewer.ts'), 'artifact-sandbox': at('src/browser/artifactSandbox.ts') } },
   // Bộ đọc tệp tải lên (PDF/Word/Excel…): ESM riêng, panel.js nạp lười bằng import() ở lần tải tệp đầu tiên (pdf.js nặng, không nhét vào panel.js).
   docparse: { ...common, format: 'esm', entryPoints: { docparse: at('src/browser/docparse.ts') } },
+  // (0.7.28) Zalo cá nhân qua Zalo Web: mã chạy trong chat.zalo.me (đăng ký lúc chạy, sau khi người dùng đồng ý) + trang xin phép.
+  zalo: { ...common, entryPoints: { 'zalo-content': at('src/browser/zalo/content.ts'), 'zalo-connect': at('src/browser/zalo/connectPage.ts') } },
 };
 
 async function copyStatic() {
