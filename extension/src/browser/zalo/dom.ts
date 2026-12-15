@@ -14,7 +14,22 @@
  *  • ảnh và tên của chính mình: `.nav__tabs__zalo [title]`.
  * Zalo đổi giao diện thì sửa ở đây, và sửa cả bản mô phỏng test/browser/fixtures/zalo-web.html.
  */
-import { isGroupId, isPersonId, isSelfName, isSystemName, MAX_CONVS, MAX_HISTORY, readDayLabel, unreadCount, type ZaloConv } from './protocol';
+import {
+  isGroupId,
+  isPersonId,
+  isSelfName,
+  isSystemName,
+  MAX_ATTACH,
+  MAX_CONVS,
+  MAX_HISTORY,
+  reactionCode,
+  readDayLabel,
+  unreadCount,
+  zaloUrl,
+  type ZaloAttachment,
+  type ZaloConv,
+  type ZaloReaction,
+} from './protocol';
 
 export const SEL = {
   list: '#conversationListId',
@@ -45,6 +60,16 @@ export const SEL = {
   divider: '[data-component="chat-date"], [class*="chat-date"], [class*="date-divider"], [class*="time-divider"], [class*="chat-time-line"]',
   /** (0.7.30) giờ của một tin («10:25») */
   msgTime: '[data-component="message-time"], [class*="send-time"], [class*="sendTime"], [class*="msg-time"]',
+  /** (0.7.32) một tin trong khung tin: bong bóng chữ, ảnh (album: nhiều ảnh), sticker, ảnh trong chữ — theo `data-component` của Zalo Web (đọc từ mã công khai,
+   *  CHƯA đối chiếu trang thật) */
+  unit: '[data-component="bubble-message"], [data-component="photo"], [data-component="photo-sticker"], [data-component="sticker"], [data-component="rtf-image"]',
+  /** (0.7.32) ảnh / sticker trong một tin */
+  photo: '[data-component="photo"] img, [data-component="rtf-image"] img, [class*="group-photo"] img',
+  sticker: '[data-component="sticker"], [data-component="photo-sticker"]',
+  /** (0.7.32) phần trích dẫn tin khác trong một tin: ảnh / chữ trong đó không phải của tin này */
+  quote: '[data-component*="quote"], [class*="quote"]',
+  /** (0.7.32) vùng thả cảm xúc của một tin (đoán theo tên trong mã Zalo Web: render_reaction…) */
+  reaction: '[data-component*="reaction"], [class*="reaction"], [class*="react-icon"], [class*="emoji-react"], [class*="msg-react"]',
   /** có giao diện sau đăng nhập (dùng để phân biệt «chưa đăng nhập» với «Zalo đổi giao diện») */
   app: '.nav__tabs__zalo, #chat-box-input-container-id, [data-id="div_TabMsg_ThrdChList"]',
 } as const;
@@ -268,23 +293,124 @@ export interface Bubble {
   sender: string | null;
   /** giờ của tin (ISO 8601) từ dòng chia ngày + giờ của tin; không đủ thì không có */
   at?: string;
+  /** (0.7.32) ảnh / sticker (https trên máy chủ Zalo) */
+  attachments: ZaloAttachment[];
+  /** (0.7.32) lượt thả cảm xúc; null = không đọc được vùng thả cảm xúc */
+  reactions: ZaloReaction[] | null;
+  /** (0.7.32) phần tử của tin (để lấy mẫu cấu trúc khi không đọc ra gì) */
+  el: HTMLElement;
+}
+
+/** Dòng xem trước Zalo hiện cho tin không có chữ: «[Hình ảnh]», «[Sticker]»… */
+export const PLACEHOLDER = /^\[(?:Hình ảnh|Ảnh|Sticker|Video|File|Tệp|Tệp tin|GIF|Photo|Image)\]$/i;
+
+/** Tin này là của chính mình (lớp `me` ở tin, hay ở dòng tin bọc nó). */
+const mineOf = (el: Element): boolean => el.classList.contains('me') || !!el.closest('.chat-item')?.classList.contains('me');
+
+/** Mã tin của Zalo cho một tin bất kỳ (bong bóng `bb_msg_id_<số>`, hay `data-qid`). */
+export function unitId(el: Element, t?: Element | null): string | null {
+  const own = msgIdOf(el, t);
+  if (own) return own;
+  const q = el.closest('[data-qid]')?.getAttribute('data-qid') ?? el.querySelector('[data-qid]')?.getAttribute('data-qid') ?? '';
+  const m = /(\d{6,})/.exec(q) ?? /(\d{6,})/.exec(el.closest('[id^="bb_msg_id_"]')?.id ?? '');
+  return m ? m[1] : null;
+}
+
+/** Đường dẫn ảnh nền `background-image: url(...)` (sticker hay vẽ bằng ảnh nền). */
+const bgUrl = (el: Element): string | null => /url\(\s*["']?([^"')\s]+)["']?\s*\)/.exec((el as HTMLElement).style?.backgroundImage || '')?.[1] ?? null;
+
+/** (0.7.32) Ảnh, sticker của một tin: chỉ https trên máy chủ Zalo (blob: — ảnh vừa gửi chưa lên máy chủ — thì bỏ, lần sau đọc lại); không lấy ảnh
+ *  của phần trích dẫn hay biểu tượng cảm xúc trong chữ. Album: tối đa MAX_ATTACH ảnh. */
+export function attachmentsOf(unit: Element): ZaloAttachment[] {
+  const out: ZaloAttachment[] = [];
+  const seen = new Set<string>();
+  const add = (kind: ZaloAttachment['kind'], url: string | null, img?: HTMLImageElement | null): void => {
+    const u = zaloUrl(url);
+    if (!u || seen.has(u) || out.length >= MAX_ATTACH) return;
+    seen.add(u);
+    const a: ZaloAttachment = { kind, url: u };
+    const w = img ? img.naturalWidth || +(img.getAttribute('width') ?? 0) : 0;
+    const h = img ? img.naturalHeight || +(img.getAttribute('height') ?? 0) : 0;
+    if (w > 0 && h > 0) [a.w, a.h] = [Math.round(w), Math.round(h)];
+    out.push(a);
+  };
+  const usable = (x: Element): boolean => !x.closest(`${SEL.text}, ${SEL.quote}`);
+  const scope = [unit, ...Array.from(unit.querySelectorAll('*'))];
+  for (const x of scope) {
+    if (!usable(x) || !(x instanceof HTMLImageElement)) continue;
+    if (x.closest(SEL.sticker)) add('sticker', x.currentSrc || x.src, x);
+    else if (x.matches(SEL.photo) || (unit.matches('[data-component="photo"], [data-component="rtf-image"]') && unit.contains(x))) add('image', x.currentSrc || x.src, x);
+  }
+  for (const x of scope) {
+    if (!usable(x) || !x.matches(SEL.sticker) || x.querySelector('img')) continue;
+    add('sticker', bgUrl(x) ?? (x.querySelector('[style*="background"]') ? bgUrl(x.querySelector('[style*="background"]') as Element) : null));
+  }
+  return out;
+}
+
+/** (0.7.32) Lượt thả cảm xúc của một tin, đọc trong vùng thả cảm xúc ở tin (hay ở dòng tin bọc riêng nó). null: không thấy vùng đó. Số đếm theo
+ *  từng loại nếu có số đứng ngay cạnh; vùng chỉ có một số tổng mà nhiều loại thì mỗi loại 1 (chưa đối chiếu trang thật). */
+export function reactionsOf(unit: Element): ZaloReaction[] | null {
+  const row = unit.closest('.chat-item');
+  const own = row && row.querySelectorAll(SEL.unit).length === 1 ? row : unit;
+  const roots = Array.from(own.querySelectorAll(SEL.reaction)).filter((r) => !r.closest(SEL.text) && !r.parentElement?.closest(SEL.reaction));
+  if (!roots.length) return null;
+  const out = new Map<string, ZaloReaction>();
+  let total = 0;
+  for (const root of roots) {
+    const n = /(\d{1,4})/.exec(Array.from(root.childNodes).map((c) => (c.nodeType === 3 ? c.textContent : (c as Element).matches?.('span, div, b') && !(c as Element).querySelector('*') ? c.textContent : '')).join(' '));
+    if (n) total = Math.max(total, +n[1]);
+    for (const x of [root, ...Array.from(root.querySelectorAll('*'))]) {
+      const code =
+        reactionCode(x.getAttribute('data-emoji')) ??
+        reactionCode(x.getAttribute('data-code')) ??
+        reactionCode(x.getAttribute('data-reaction')) ??
+        reactionCode(x.getAttribute('alt')) ??
+        reactionCode(x.getAttribute('title')) ??
+        reactionCode(x.getAttribute('aria-label')) ??
+        (x.children.length ? null : reactionCode(x.textContent));
+      if (!code) continue;
+      const cls = `${x.getAttribute('class') ?? ''} ${root.getAttribute('class') ?? ''}`.toLowerCase();
+      const near = /^\s*(\d{1,4})\s*$/.exec(x.nextElementSibling?.textContent ?? '');
+      const prev = out.get(code);
+      out.set(code, { emoji: code, count: Math.max(prev?.count ?? 0, near ? +near[1] : 0), mine: (prev?.mine ?? false) || /(^|[\s_-])(active|selected|mine|my-react|reacted)([\s_-]|$)/.test(cls) });
+    }
+  }
+  const list = Array.from(out.values());
+  for (const r of list) if (!r.count) r.count = list.length === 1 && total ? total : 1;
+  return list;
+}
+
+/** (0.7.32) Mẫu CẤU TRÚC của một phần tử: thẻ, tên lớp (bỏ tên có số dài), data-component; tối đa 4 tầng, 40 nút. Không chữ, không đường dẫn, không id. */
+export function skeleton(el: Element, depth = 4, budget = { n: 40 }): string {
+  if (budget.n-- <= 0) return '…';
+  const cls = Array.from(el.classList)
+    .filter((c) => c.length <= 40 && /^[\w-]+$/.test(c) && !/\d{5,}/.test(c))
+    .slice(0, 4)
+    .map((c) => `.${c}`)
+    .join('');
+  const dc = el.getAttribute('data-component');
+  const head = `${el.tagName.toLowerCase()}${cls}${dc && /^[\w-]{1,40}$/.test(dc) ? `[dc=${dc}]` : ''}`;
+  const kids = depth > 0 ? Array.from(el.children).slice(0, 6) : [];
+  return kids.length ? `${head}{${kids.map((k) => skeleton(k, depth - 1, budget)).join(',')}}` : head;
 }
 
 const HHMM = /^\s*(\d{1,2}):(\d{2})\s*$/;
 
 /**
- * (0.7.30) Các tin CHỮ đang hiện trong cuộc đang mở (cũ trước, mới sau), tối đa `max`. Ảnh, sticker, tệp: bỏ. Đi theo thứ tự trong trang:
- * tên người viết gặp gần nhất là người viết của các tin sau nó (tin của mình thì không); dòng chia ngày cho ngày (và giờ), giờ trong tin
- * (nếu có) cho giờ. Tên hay giờ nằm TRONG một bong bóng (tin trích dẫn) không tính.
+ * Các tin đang hiện trong cuộc đang mở (cũ trước, mới sau), tối đa `max`: (0.7.30) chữ; (0.7.32) cả tin chỉ có ảnh / sticker, kèm lượt thả cảm xúc.
+ * Tin không đọc ra chữ hay ảnh thì bỏ (`unread` nhận các tin đó, để lấy mẫu cấu trúc). Đi theo thứ tự trong trang: tên người viết gặp gần nhất là
+ * người viết của các tin sau nó (tin của mình thì không); dòng chia ngày cho ngày (và giờ), giờ trong tin (nếu có) cho giờ. Tên hay giờ nằm TRONG
+ * một tin (tin trích dẫn) không tính.
  */
-export function bubbles(doc: Document, max = MAX_HISTORY, now: Date = new Date()): Bubble[] {
+export function bubbles(doc: Document, max = MAX_HISTORY, now: Date = new Date(), unread?: HTMLElement[]): Bubble[] {
   const out: Bubble[] = [];
   let sender: string | null = null;
   let day: Date | null = null;
   let clock: { h: number; m: number } | null = null;
-  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${SEL.bubble}, ${SEL.sender}, ${SEL.divider}`))) {
-    if (!el.matches(SEL.bubble)) {
-      if (el.closest(SEL.bubble)) continue;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${SEL.unit}, ${SEL.sender}, ${SEL.divider}`))) {
+    if (!el.matches(SEL.unit)) {
+      if (el.closest(SEL.unit)) continue;
       if (el.matches(SEL.sender)) {
         sender = clean(el.textContent).slice(0, 190) || sender;
       } else {
@@ -293,15 +419,20 @@ export function bubbles(doc: Document, max = MAX_HISTORY, now: Date = new Date()
       }
       continue;
     }
-    const mine = el.classList.contains('me');
+    if (el.parentElement?.closest(SEL.unit)) continue; // phần của một tin đã tính (ảnh trong bong bóng)
+    const mine = mineOf(el);
     const own = Array.from(el.querySelectorAll(SEL.msgTime))
       .map((x) => HHMM.exec(clean(x.textContent)))
       .find(Boolean);
     if (own && +own[1] < 24 && +own[2] < 60) clock = { h: +own[1], m: +own[2] };
-    const t = el.querySelector<HTMLElement>(SEL.text);
+    const t = Array.from(el.querySelectorAll<HTMLElement>(SEL.text)).find((x) => !x.closest(SEL.quote)) ?? null;
     const text = clean(t?.innerText || t?.textContent);
-    if (!text) continue;
-    const b: Bubble = { id: msgIdOf(el, t), text, mine, sender: mine ? null : sender };
+    const attachments = attachmentsOf(el);
+    if (!text && !attachments.length) {
+      unread?.push(el);
+      continue;
+    }
+    const b: Bubble = { id: unitId(el, t), text, mine, sender: mine ? null : sender, attachments, reactions: reactionsOf(el), el };
     if (day && clock) {
       const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock.h, clock.m);
       if (when.getTime() <= now.getTime() + 60_000) b.at = when.toISOString();
@@ -313,9 +444,20 @@ export function bubbles(doc: Document, max = MAX_HISTORY, now: Date = new Date()
 
 /** (0.7.30) Tin cuối của cuộc đang mở (mọi loại tin) là của chính mình? null: chưa thấy tin nào. */
 export function lastIsMine(doc: Document): boolean | null {
-  const all = doc.querySelectorAll<HTMLElement>(SEL.bubble);
+  const all = Array.from(doc.querySelectorAll<HTMLElement>(SEL.unit)).filter((x) => !x.parentElement?.closest(SEL.unit));
   const last = all[all.length - 1];
-  return last ? last.classList.contains('me') : null;
+  return last ? mineOf(last) : null;
+}
+
+/** (0.7.32) Tin cuối của mình / của người kia trong cuộc đang mở, đọc ra chữ hay ảnh. Tin cuối của phía đó chưa đọc được (ảnh còn «blob:») thì null —
+ *  KHÔNG lấy tin cũ hơn (sẽ gắn nhầm mã tin cũ cho tin mới). */
+export function lastBubble(doc: Document, mine: boolean): Bubble | null {
+  const units = Array.from(doc.querySelectorAll<HTMLElement>(SEL.unit)).filter((x) => !x.parentElement?.closest(SEL.unit));
+  for (let i = units.length - 1; i >= 0; i--) {
+    if (mineOf(units[i]) !== mine) continue;
+    return bubbles(doc, 500).find((b) => b.el === units[i]) ?? null;
+  }
+  return null;
 }
 
 /** Tin chữ cuối cùng trong cuộc đang mở (của mình hay của người kia): chữ đầy đủ (dòng xem trước có thể bị cắt) và mã tin của Zalo. */

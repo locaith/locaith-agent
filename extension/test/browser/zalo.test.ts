@@ -14,12 +14,14 @@ import {
   isSelfName,
   isSystemName,
   MAX_TEXT,
+  reactionCode,
   readDayLabel,
   sendGate,
   tidyLedger,
   unreadCount,
   ZALO_CONSENT_V,
   ZALO_KEY,
+  zaloUrl,
 } from '../../src/browser/zalo/protocol';
 
 const EXT = 'z'.repeat(32);
@@ -380,6 +382,63 @@ describe('Zalo cá nhân qua Zalo Web: dịch vụ nền', () => {
     ]);
   });
 
+  it('(0.7.32) tin có ảnh / sticker: chỉ đường dẫn https trên máy chủ Zalo (blob:, data:, trang khác thì bỏ), tối đa 12; tin chỉ có ảnh hợp lệ thì chữ rỗng vẫn đi; không chữ, không ảnh hợp lệ thì bỏ', async () => {
+    await ready();
+    t.erp.push({ status: 200, body: { kept: 2 } });
+    const many = Array.from({ length: 14 }, (_, i) => ({ kind: 'image', url: `https://f20-zpc.zdn.vn/a/${i}.jpg`, w: 300, h: 200 }));
+    await t.fromZalo({
+      type: 'lc-zalo-inbound',
+      items: [
+        { id: 'zw:800000001', peer_id: '1234567890123456', peer_name: 'Chị Lan', text: '', attachments: many },
+        { id: 'zw:800000002', peer_id: '1234567890123456', peer_name: 'Chị Lan', text: '', attachments: [{ kind: 'image', url: 'blob:https://chat.zalo.me/x' }, { kind: 'image', url: 'data:image/png;base64,AAA' }, { kind: 'image', url: 'https://trang-la.example/a.jpg' }] },
+        { id: 'zw:800000003', peer_id: 'g99887766', peer_name: 'Nhóm', text: 'ảnh nè', sender: 'Anh A', attachments: [{ kind: 'sticker', url: 'https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=1', name: 'x'.repeat(300) }, { kind: 'lạ', url: 'https://f20-zpc.zdn.vn/b.jpg' }] },
+      ],
+    });
+    const sent = JSON.parse(String(t.log.fetches[0].init.body)).items;
+    expect(sent.map((i: { id: string }) => i.id)).toEqual(['zw:800000001', 'zw:800000003']);
+    expect(sent[0].attachments).toHaveLength(12);
+    expect(sent[0].attachments[0]).toEqual({ kind: 'image', url: 'https://f20-zpc.zdn.vn/a/0.jpg', w: 300, h: 200 });
+    expect(sent[1].attachments).toEqual([{ kind: 'sticker', url: 'https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=1', name: 'x'.repeat(190) }]);
+  });
+
+  it('(0.7.32) thả cảm xúc: emoji thật hay mã của Zalo; mã lạ bỏ; số đếm ≥ 1; `[]` (không còn ai thả) vẫn gửi; không có trường thì không gửi', async () => {
+    await ready();
+    t.erp.push({ status: 200, body: { kept: 0 } });
+    await t.fromZalo({
+      type: 'lc-zalo-inbound',
+      items: [
+        { id: 'zw:800000011', peer_id: '1234567890123456', text: 'Chào', history: true, reactions: [{ emoji: '/-heart', count: 2, mine: true }, { emoji: '❤️', count: 0 }, { emoji: '<script>', count: 3 }, { emoji: ':>', count: 1.6 }] },
+        { id: 'zw:800000012', peer_id: '1234567890123456', text: 'Ok', history: true, reactions: [] },
+        { id: 'zw:800000013', peer_id: '1234567890123456', text: 'Không biết' },
+      ],
+    });
+    const sent = JSON.parse(String(t.log.fetches[0].init.body)).items;
+    expect(sent[0].reactions).toEqual([
+      { emoji: '/-heart', count: 2, mine: true },
+      { emoji: '❤️', count: 1, mine: false },
+      { emoji: ':>', count: 2, mine: false },
+    ]);
+    expect(sent[1].reactions).toEqual([]);
+    expect('reactions' in sent[2]).toBe(false);
+  });
+
+  it('(0.7.32) mẫu cấu trúc chỗ chưa đọc được tới trang ERP (`zalo.dom`): chỉ thẻ, tên lớp, data-component; chuỗi có chữ lạ / đường dẫn bị bỏ', async () => {
+    await ready();
+    await t.fromZalo({
+      type: 'lc-zalo-health',
+      health: {
+        state: 'reading',
+        list: true,
+        input: true,
+        me: 'uid',
+        dom: { bubbles: ['div.chat-message[dc=bubble-message]{div.location-card{div.map}}', 'div{img} https://f20-zpc.zdn.vn/x.jpg', 'span Chị Lan'], reaction: 'div.chat-item{div.msg-reaction}', row: 'div{div.conv-item}', extra: 'x' },
+      },
+    });
+    const ping = (await t.fromErp({ type: 'locaith.ping' })) as { zalo: { dom: Record<string, unknown>; features: string[] } };
+    expect(ping.zalo.dom).toEqual({ bubbles: ['div.chat-message[dc=bubble-message]{div.location-card{div.map}}'], reaction: 'div.chat-item{div.msg-reaction}', row: 'div{div.conv-item}' });
+    expect(ping.zalo.features).toEqual(expect.arrayContaining(['attachments', 'reactions']));
+  });
+
   it('(0.7.31) câu «Gửi» người dùng bấm trong ERP (`send`) tới mã trong trang: cho một người hay một nhóm (kèm giờ vào hàng chờ); `send` thắng `auto`; mã lạ thì không', async () => {
     await ready();
     t.erp.push({
@@ -495,6 +554,18 @@ describe('(0.7.30) «Trả lời tự động»: chốt và sổ', () => {
     expect(at('08:15')).toEqual([2026, 12, 15, '8:15']);
     expect(at('Tin nhắn đã được mã hoá')).toBeNull();
     expect(at('31/02')).toBeNull(); // ngày không có thật
+  });
+
+  it('(0.7.32) đường dẫn ảnh: chỉ https trên máy chủ Zalo; mã cảm xúc của Zalo hay emoji thật', () => {
+    expect(zaloUrl('https://f20-zpc.zdn.vn/a.jpg')).toBe('https://f20-zpc.zdn.vn/a.jpg');
+    expect(zaloUrl('https://zalo-api.zadn.vn/api/x?eid=1')).toBe('https://zalo-api.zadn.vn/api/x?eid=1');
+    expect(zaloUrl('https://chat.zalo.me/a.png')).toBe('https://chat.zalo.me/a.png');
+    expect(zaloUrl('http://f20-zpc.zdn.vn/a.jpg')).toBeNull();
+    expect(zaloUrl('blob:https://chat.zalo.me/x')).toBeNull();
+    expect(zaloUrl('https://zdn.vn.trang-la.example/a.jpg')).toBeNull();
+    expect(zaloUrl('https://evilzdn.vn/a.jpg')).toBeNull();
+    for (const ok of ['/-heart', '/-strong', ':>', ':o', ':-((', ':-h', '❤️', '👍', '😂', '👍🏻']) expect(reactionCode(ok)).toBe(ok);
+    for (const bad of ['', 'heart', '<b>', '/-', 'a😂', 'x'.repeat(20)]) expect(reactionCode(bad)).toBeNull();
   });
 
   it('tài khoản hệ thống, cuộc với chính mình: nhận ra theo tên', () => {

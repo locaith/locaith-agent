@@ -4,6 +4,9 @@
  *  1. đọc tin mới ở danh sách cuộc trò chuyện — của người nhắn cho mình, (0.7.30) của nhóm (kèm tên người viết), và tin của chính mình — rồi chuyển
  *     cho dịch vụ nền đưa về ERP; cuộc với tài khoản chính thức / hệ thống mang `official`, cuộc với chính mình mang `self`.
  *     Lần đầu thấy một Zalo Web chỉ ghi mốc (không đưa tin cũ thành tin mới).
+ *  (0.7.32) Tin có ảnh / sticker mang `attachments` (đường dẫn https trên máy chủ Zalo), lượt thả cảm xúc mang `reactions`; thả cảm xúc đổi sau khi tin
+ *  đã về thì gửi lại đúng tin đó (cùng mã, `history`) — theo dõi khung tin của cuộc đang mở. Chỗ chưa đọc được thì gửi MẪU CẤU TRÚC (không chữ,
+ *  không đường dẫn) qua báo cáo sức khoẻ để sửa bộ chọn.
  *  2. (0.7.30) như đồng bộ từ Zalo sang: gửi DANH SÁCH cuộc trò chuyện Zalo Web đang hiện (cả nhóm: tên, ảnh, dòng xem trước, nhãn giờ, số chưa đọc,
  *     thứ tự) khi mở Zalo Web và mỗi lần danh sách đổi (giãn ít nhất SYNC_MS); khi người dùng mở một cuộc (cả nhóm), đưa các tin chữ đang hiện
  *     (tối đa MAX_HISTORY) làm lịch sử (`history`: ERP giữ lại, không tính chưa đọc, không tự trả lời). KHÔNG tự mở cuộc nào chỉ để đọc lịch sử:
@@ -27,8 +30,9 @@ import {
   inputBox,
   isOpen,
   isPerson,
+  lastBubble,
   lastIsMine,
-  lastText,
+  PLACEHOLDER,
   listConvs,
   listScroll,
   myUid,
@@ -37,6 +41,8 @@ import {
   searching,
   SEL,
   sendButton,
+  skeleton,
+  type Bubble,
   type Conv,
 } from './dom';
 import {
@@ -53,6 +59,7 @@ import {
   type AutoLedger,
   type AutoLimits,
   type SendLimits,
+  type ZaloDomSample,
   type ZaloSync,
   type ZaloHealth,
   type ZaloItem,
@@ -94,6 +101,10 @@ const SYNC_MS = __ND_TEST__ ? 1500 : 15_000;
 const RETRY_MISSING_MS = 10 * 60_000;
 /** mở một cuộc: khung tin phải yên chừng này mới đọc lịch sử */
 const HISTORY_SETTLE_MS = __ND_TEST__ ? 600 : 1200;
+/** (0.7.32) khung tin của cuộc đang mở đổi (thả cảm xúc, ảnh lên máy chủ): đọc lại sau chừng này, gộp các lần đổi */
+const REFRESH_MS = __ND_TEST__ ? 800 : 3000;
+/** (0.7.32) tin mới hiện trong khung tin: chờ chừng này để đường «tin mới» (tính chưa đọc, tự trả lời) đưa trước; quá thì đưa làm lịch sử */
+const NEW_GRACE_MS = __ND_TEST__ ? 2500 : 10_000;
 
 let linked = false;
 let stateAt = 0;
@@ -210,25 +221,53 @@ function marks(c: Conv): Pick<ZaloItem, 'group' | 'official' | 'self'> {
   return { ...(c.group ? { group: true } : {}), ...(c.official ? { official: true } : {}), ...(c.self ? { self: true } : {}) };
 }
 
-function toItem(c: Conv): ZaloItem {
-  // nhóm: chữ của tin bỏ «Tên người viết:» (tên đi riêng ở `sender`)
-  let text = c.body;
-  let id: string | null = null;
-  if (c.open) {
-    // cuộc đang mở: lấy chữ đầy đủ ở bong bóng tin cuối (dòng xem trước có thể bị cắt) và mã tin của Zalo
-    const full = lastText(document, c.mine);
-    const head = c.body.replace(/[.…]+$/, '').trim();
-    if (full && (sameText(full.text, c.body) || (head.length >= 8 && full.text.startsWith(head)))) {
-      text = full.text;
-      id = full.id;
-    }
-  }
+/** (0.7.32) Dấu của một tin đã gửi ERP (chữ, ảnh, thả cảm xúc): đổi thì gửi lại. */
+const sigOf = (b: Bubble): string => JSON.stringify([b.text, b.attachments.map((a) => a.url), reactionsFor(b)]);
+/** Vùng thả cảm xúc khớp giao diện thật (đã thấy ít nhất một lần): từ đó tin không có vùng đó là «không ai thả» ([]); chưa thấy lần nào thì không gửi. */
+let reactDom = false;
+const reactionsFor = (b: Bubble): ZaloItem['reactions'] => (b.reactions ? b.reactions : reactDom ? [] : undefined);
+
+/** Một tin đọc trong khung tin của cuộc `c` → mục gửi ERP. */
+function itemOf(c: Conv, b: Bubble, history: boolean): ZaloItem {
+  const reactions = reactionsFor(b);
   return {
-    id: id ? `zw:${id}` : `zp:${c.peer}:${Date.now()}`,
+    id: `zw:${b.id}`,
     peer_id: c.peer,
     peer_name: c.name || c.peer,
     peer_avatar: c.avatar,
-    text: text.slice(0, MAX_TEXT),
+    text: b.text.slice(0, MAX_TEXT),
+    mine: b.mine,
+    ...(history ? { history: true } : {}),
+    ...(history && b.at ? { at: b.at } : {}),
+    ...(b.attachments.length ? { attachments: b.attachments } : {}),
+    ...(reactions ? { reactions } : {}),
+    ...marks(c),
+    ...(c.group && !b.mine && b.sender ? { sender: b.sender } : {}),
+  };
+}
+
+function toItem(c: Conv): ZaloItem {
+  if (c.open) {
+    // cuộc đang mở: lấy tin cuối ở khung tin (chữ đầy đủ — dòng xem trước có thể bị cắt —, ảnh, mã tin của Zalo); tin cuối chưa đọc được (ảnh
+    // chưa lên máy chủ) thì dùng dòng xem trước, khung tin sẽ đưa sau
+    const last = lastBubble(document, c.mine);
+    const head = c.body.replace(/[.…]+$/, '').trim();
+    if (
+      last?.id &&
+      (sameText(last.text, c.body) || (head.length >= 8 && last.text.startsWith(head)) || (PLACEHOLDER.test(c.body) && last.attachments.length > 0))
+    ) {
+      sentSig.set(last.id, sigOf(last));
+      seenAt.set(last.id, Date.now());
+      return itemOf(c, last, false);
+    }
+  }
+  // nhóm: chữ của tin bỏ «Tên người viết:» (tên đi riêng ở `sender`)
+  return {
+    id: `zp:${c.peer}:${Date.now()}`,
+    peer_id: c.peer,
+    peer_name: c.name || c.peer,
+    peer_avatar: c.avatar,
+    text: c.body.slice(0, MAX_TEXT),
     mine: c.mine,
     ...marks(c),
     ...(c.group && !c.mine && c.sender ? { sender: c.sender } : {}),
@@ -317,7 +356,12 @@ let histPeer: string | null = null;
 let histWait: { peer: string; since: number; sig: string } | null = null;
 /** khung tin của cuộc trước: còn y nguyên thì Zalo Web chưa chuyển xong sang cuộc mới */
 let viewSig = '';
-const histSent = new Set<string>();
+/** (0.7.32) mã tin → dấu đã gửi ERP (chữ, ảnh, thả cảm xúc); mã tin → lúc thấy lần đầu trong khung tin */
+const sentSig = new Map<string, string>();
+const seenAt = new Map<string, number>();
+let refreshAt = 0;
+/** (0.7.32) mẫu cấu trúc chỗ chưa đọc được (đi kèm báo cáo sức khoẻ) */
+let domNote: ZaloDomSample | null = null;
 
 function history(convs: Conv[]): void {
   const open = convs.find((c) => c.open);
@@ -340,23 +384,57 @@ function history(convs: Conv[]): void {
   histPeer = open.peer;
   viewSig = sig;
   histWait = null;
-  if (histSent.size > 5000) histSent.clear();
+  if (sentSig.size > 5000) sentSig.clear();
+  if (seenAt.size > 5000) seenAt.clear();
+  if (bs.some((b) => b.reactions)) reactDom = true;
   for (const b of bs) {
-    if (!b.id || histSent.has(b.id)) continue; // không có mã tin thì ERP không bỏ trùng được: không đưa
-    histSent.add(b.id);
-    outbox.push({
-      id: `zw:${b.id}`,
-      peer_id: open.peer,
-      peer_name: open.name || open.peer,
-      peer_avatar: open.avatar,
-      text: b.text.slice(0, MAX_TEXT),
-      mine: b.mine,
-      history: true,
-      ...(b.at ? { at: b.at } : {}),
-      ...marks(open),
-      ...(open.group && !b.mine && b.sender ? { sender: b.sender } : {}),
-    });
+    if (!b.id) continue; // không có mã tin thì ERP không bỏ trùng được: không đưa
+    if (!seenAt.has(b.id)) seenAt.set(b.id, now);
+    if (sentSig.has(b.id)) continue;
+    sentSig.set(b.id, sigOf(b));
+    outbox.push(itemOf(open, b, true));
   }
+}
+
+/**
+ * (0.7.32) Khung tin của cuộc đang mở đổi sau khi đã đưa lịch sử: thả cảm xúc mới / bỏ, ảnh vừa lên máy chủ (blob: → https), tin cũ nạp thêm khi
+ * cuộn lên. Tin đã gửi mà dấu đổi → gửi lại đúng tin đó (cùng mã, `history`). Tin chưa gửi chỉ đưa (làm lịch sử) khi đã hiện quá NEW_GRACE_MS —
+ * tin mới đến phải đi đường «tin mới» trước (tính chưa đọc, tự trả lời). Cũng lấy mẫu cấu trúc của chỗ chưa đọc được.
+ */
+function refresh(convs: Conv[]): void {
+  const open = convs.find((c) => c.open);
+  if (!open || open.peer !== histPeer || (!isPerson(open.peer) && !open.group)) return;
+  const now = Date.now();
+  if (now - refreshAt < REFRESH_MS) return;
+  refreshAt = now;
+  const unread: HTMLElement[] = [];
+  const bs = bubbles(document, MAX_HISTORY, new Date(), unread);
+  sample(bs, unread);
+  if (bs.some((b) => b.reactions)) reactDom = true;
+  for (const b of bs) {
+    if (!b.id) continue;
+    if (!seenAt.has(b.id)) seenAt.set(b.id, now);
+    const sig = sigOf(b);
+    const prev = sentSig.get(b.id);
+    if (prev === sig) continue;
+    if (prev === undefined && now - (seenAt.get(b.id) ?? now) < NEW_GRACE_MS) continue;
+    sentSig.set(b.id, sig);
+    outbox.push(itemOf(open, b, true));
+  }
+}
+
+/** (0.7.32) Mẫu CẤU TRÚC (không chữ, không đường dẫn) của: tin không đọc ra chữ hay ảnh; vùng thả cảm xúc (không thấy thì một dòng tin); một dòng danh sách. */
+function sample(bs: Bubble[], unread: HTMLElement[]): void {
+  const odd = Array.from(new Set(unread.slice(-12).map((el) => skeleton(el)))).slice(0, 3);
+  const root = document.querySelector(`${SEL.unit} ${SEL.reaction}, .chat-item ${SEL.reaction}`);
+  const last = bs[bs.length - 1]?.el;
+  const holder = root ?? last?.closest('.chat-item') ?? last?.parentElement ?? null;
+  const row = document.querySelector(`${SEL.list} ${SEL.row}`);
+  domNote = {
+    ...(odd.length ? { bubbles: odd } : {}),
+    ...(holder ? { reaction: skeleton(holder, root ? 3 : 4) } : {}),
+    ...(row ? { row: skeleton(row, 4) } : {}),
+  };
 }
 
 // ── 3. điền câu trả lời (người dùng tự gửi) ──────────────────────────────────────────────────────────────────
@@ -785,11 +863,15 @@ async function tick(): Promise<void> {
     if (!account) return;
     seen ??= await loadSeen();
     const convs = collect();
-    if (!acting) history(convs);
+    if (!acting) {
+      watchView();
+      history(convs);
+      refresh(convs);
+    }
     await flush();
     saveSeen();
     await syncList();
-    health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind, sync: syncNote });
+    health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind, sync: syncNote, dom: domNote });
     if (!acting && account) await outgoing();
   } finally {
     busy = false;
@@ -816,6 +898,25 @@ const observer = new MutationObserver(() => {
   if (!timer) timer = window.setTimeout(() => ((timer = 0), void tick()), 150);
 });
 
+/** (0.7.32) Theo dõi khung tin của cuộc đang mở (thả cảm xúc, ảnh lên máy chủ…): đổi thì đọc lại sau REFRESH_MS. Gắn lại khi Zalo Web dựng lại khung. */
+let viewWatched: Element | null = null;
+let viewTimer = 0;
+const viewObserver = new MutationObserver(() => {
+  if (!viewTimer) viewTimer = window.setTimeout(() => ((viewTimer = 0), void tick()), REFRESH_MS);
+});
+function watchView(): void {
+  const first = document.querySelector(SEL.unit);
+  let root: Element | null = first?.closest('#messageViewContainer, [id*="messageView"], [class*="message-view"], [class*="chat-content"]') ?? null;
+  if (!root && first) {
+    root = first;
+    for (let i = 0; i < 4 && root.parentElement && root.parentElement !== document.body; i++) root = root.parentElement;
+  }
+  if (root === viewWatched) return;
+  viewObserver.disconnect();
+  viewWatched = root;
+  if (root) viewObserver.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'src', 'style', 'title', 'data-emoji'] });
+}
+
 /** Theo dõi riêng danh sách cuộc trò chuyện (gắn lại khi Zalo Web dựng lại nó). */
 function watchList(): void {
   const list = document.querySelector(SEL.list);
@@ -828,6 +929,9 @@ function watchList(): void {
 function stop(): void {
   observer.disconnect();
   watched = null;
+  viewObserver.disconnect();
+  viewWatched = null;
+  window.clearTimeout(viewTimer);
   window.clearInterval(interval);
   window.clearTimeout(timer);
   for (const t of INPUT_EVENTS) window.removeEventListener(t, onInput, true);

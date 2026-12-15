@@ -111,8 +111,31 @@
       const b = document.createElement('div');
       b.id = 'bb_msg_id_' + m.id;
       b.className = 'chat-message chat-message-v2 ' + (m.me ? 'me' : '');
-      b.setAttribute('data-component', 'bubble-message');
-      if (m.image) {
+      // như mã Zalo Web: ảnh (album) là data-component="photo", sticker là data-component="sticker" (vẽ bằng ảnh nền)
+      b.setAttribute('data-component', m.photos ? 'photo' : m.sticker ? 'sticker' : 'bubble-message');
+      if (m.photos) {
+        for (const p of m.photos) {
+          const cell = document.createElement('div');
+          cell.className = 'card--group-photo__row__item';
+          const img = document.createElement('img');
+          img.src = m.blob ? 'blob:https://chat.zalo.me/' + p : 'https://f20-zpc.zdn.vn/demo/' + p + '.jpg';
+          img.setAttribute('width', '300');
+          img.setAttribute('height', '200');
+          cell.appendChild(img);
+          b.appendChild(cell);
+        }
+        if (m.caption) {
+          const t = document.createElement('div');
+          t.setAttribute('data-component', 'message-text-content');
+          t.innerText = m.caption;
+          b.appendChild(t);
+        }
+      } else if (m.sticker) {
+        const st = document.createElement('div');
+        st.className = 'sticker-frame';
+        st.style.backgroundImage = 'url("https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=' + m.sticker + '")';
+        b.appendChild(st);
+      } else if (m.image) {
         const img = document.createElement('img');
         img.src = 'https://s120-ava-talk.zadn.vn/demo/photo.jpg';
         b.appendChild(img);
@@ -129,6 +152,19 @@
         b.appendChild(tm);
       }
       row.appendChild(b);
+      // thả cảm xúc: vùng nhỏ dưới tin (đoán theo mã Zalo Web: render_reaction, mã kiểu «/-heart»)
+      if (m.react) {
+        const r = document.createElement('div');
+        r.className = 'msg-reaction' + (m.react.mine ? ' active' : '');
+        const e = document.createElement('span');
+        e.className = 'emoji-react-item';
+        e.setAttribute('data-emoji', m.react.code);
+        const n = document.createElement('span');
+        n.className = 'react-count';
+        n.textContent = String(m.react.n);
+        r.append(e, n);
+        row.appendChild(r);
+      }
       view.appendChild(row);
     }
   }
@@ -213,6 +249,24 @@
   window.zSetDraft = (id, text) => { if (id === openId) input.textContent = text; else { const c = convs.find((x) => x.id === id); if (c) c.draft = text; } };
   window.zDraft = (id) => (id === openId ? input.innerText : ((convs.find((c) => c.id === id) || {}).draft ? (() => { const d = document.createElement('div'); d.innerHTML = convs.find((c) => c.id === id).draft; return d.textContent; })() : '')).trim();
   window.zMsgs = (id) => (convs.find((c) => c.id === id) || { msgs: [] }).msgs.map((m) => ({ me: m.me, text: m.text || null }));
+  // (0.7.32) tin ảnh / sticker đến; ảnh blob: lên máy chủ; thả / bỏ thả cảm xúc; mã tin cuối của một cuộc
+  const arrive = (id, name, msg, preview) => {
+    let c = convs.find((x) => x.id === id);
+    if (!c) { c = { id, name, msgs: [] }; } else convs.splice(convs.indexOf(c), 1);
+    convs.unshift(c);
+    c.msgs.push(msg);
+    c.preview = preview;
+    c.time = 'Vừa xong';
+    c.unread = c.id !== openId ? (c.unread || 0) + 1 : 0;
+    renderList();
+    if (c.id === openId) renderView();
+    return msg.id;
+  };
+  window.zIncomingPhoto = (id, name, photos, blob, caption) => arrive(id, name, { id: nextMsg++, me: false, photos, blob: !!blob, caption: caption || '' }, '[Hình ảnh]');
+  window.zIncomingSticker = (id, name, eid) => arrive(id, name, { id: nextMsg++, me: false, sticker: eid }, '[Sticker]');
+  window.zResolveBlob = (msgId) => { for (const c of convs) for (const m of c.msgs) if (m.id === msgId) m.blob = false; renderView(); };
+  window.zReact = (msgId, code, n, mine) => { for (const c of convs) for (const m of c.msgs) if (m.id === msgId) m.react = code ? { code, n, mine: !!mine } : null; renderView(); };
+  window.zLastMsgId = (id) => { const c = convs.find((x) => x.id === id); return c && c.msgs.length ? c.msgs[c.msgs.length - 1].id : null; };
   window.zTyping = (id, on) => { const c = convs.find((x) => x.id === id); c.typing = on; renderList(); };
   window.zMine = () => {
     const c = convs.find((x) => x.id === openId);

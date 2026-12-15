@@ -544,6 +544,71 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
       await zalo.evaluate(() => (window as unknown as { zSetDraft: (id: string, t: string) => void }).zSetDraft('2234567890123456', ''));
     }, 60_000);
 
+    type Fx2 = Window & {
+      zIncomingPhoto: (id: string, name: string, photos: string[], blob?: boolean, caption?: string) => number;
+      zIncomingSticker: (id: string, name: string, eid: string) => number;
+      zResolveBlob: (msgId: number) => void;
+      zReact: (msgId: number, code: string | null, n: number, mine?: boolean) => void;
+    };
+    const minh = '2234567890123456';
+    const img = (p: string) => `https://f20-zpc.zdn.vn/demo/${p}.jpg`;
+
+    it('(0.7.32) ảnh và sticker: tin ảnh mới ở cuộc ĐANG MỞ về ERP mang ảnh (album 2 ảnh, chữ rỗng, mã tin); ở cuộc KHÔNG mở thì «[Hình ảnh]»; sticker lấy từ ảnh nền', async () => {
+      await zalo.click(`[anim-data-id="${minh}"] .conv-item`);
+      await new Promise((r) => setTimeout(r, 1500));
+      const before = erp.inbound.length;
+      const pid = await zalo.evaluate((id) => (window as unknown as Fx2).zIncomingPhoto(id, 'Anh Minh Demo', ['p1', 'p2']), minh);
+      const photo = await until(() => erp.inbound.slice(before).find((i) => i.id === `zw:${pid}`));
+      expect(photo).toMatchObject({ peer_id: minh, text: '', mine: false, attachments: [{ kind: 'image', url: img('p1'), w: 300, h: 200 }, { kind: 'image', url: img('p2'), w: 300, h: 200 }] });
+      expect(photo.history).toBeUndefined();
+      await zalo.evaluate(() => (window as unknown as Fx2).zIncomingPhoto('3234567890123456', 'Cô Hoa Demo', ['p3']));
+      const hoa = await until(() => erp.inbound.slice(before).find((i) => i.peer_id === '3234567890123456'));
+      expect(hoa).toMatchObject({ text: '[Hình ảnh]', mine: false });
+      expect(String(hoa.id)).toMatch(/^zp:/);
+      const sid = await zalo.evaluate((id) => (window as unknown as Fx2).zIncomingSticker(id, 'Anh Minh Demo', '4321'), minh);
+      const st = await until(() => erp.inbound.slice(before).find((i) => i.id === `zw:${sid}`));
+      expect(st).toMatchObject({ text: '', attachments: [{ kind: 'sticker', url: 'https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=4321' }] });
+    }, 60_000);
+
+    it('(0.7.32) ảnh vừa gửi còn «blob:» thì chưa gửi ảnh (về «[Hình ảnh]»); Zalo đổi sang https thì gửi đúng tin đó kèm ảnh', async () => {
+      const before = erp.inbound.length;
+      const pid = await zalo.evaluate((id) => (window as unknown as Fx2).zIncomingPhoto(id, 'Anh Minh Demo', ['p4'], true), minh);
+      const first = await until(() => erp.inbound.slice(before).find((i) => i.peer_id === minh));
+      expect(first).toMatchObject({ text: '[Hình ảnh]' });
+      expect(JSON.stringify(erp.inbound.slice(before))).not.toMatch(/blob:/);
+      await zalo.evaluate((m) => (window as unknown as Fx2).zResolveBlob(m), pid);
+      const later = await until(() => erp.inbound.slice(before).find((i) => i.id === `zw:${pid}`), 30_000);
+      expect(later).toMatchObject({ history: true, text: '', attachments: [{ kind: 'image', url: img('p4') }] });
+    }, 60_000);
+
+    it('(0.7.32) thả cảm xúc sau khi tin đã về: gửi lại đúng tin đó (cùng mã, history) với ĐỦ danh sách; bỏ thả thì reactions rỗng', async () => {
+      const pid = await zalo.evaluate((id) => (window as unknown as { zLastMsgId: (id: string) => number }).zLastMsgId(id), minh);
+      let mark = erp.inbound.length;
+      await zalo.evaluate((m) => (window as unknown as Fx2).zReact(m, '/-heart', 2, true), pid);
+      const up = await until(() => erp.inbound.slice(mark).find((i) => i.id === `zw:${pid}` && Array.isArray(i.reactions) && (i.reactions as unknown[]).length));
+      expect(up).toMatchObject({ history: true, reactions: [{ emoji: '/-heart', count: 2, mine: true }], attachments: [{ kind: 'image', url: img('p4') }] });
+      mark = erp.inbound.length;
+      await zalo.evaluate((m) => (window as unknown as Fx2).zReact(m, null, 0), pid);
+      const gone = await until(() => erp.inbound.slice(mark).find((i) => i.id === `zw:${pid}`));
+      expect(gone.reactions).toEqual([]);
+      // không đổi thì không gửi lại
+      mark = erp.inbound.length;
+      await new Promise((r) => setTimeout(r, 3000));
+      expect(erp.inbound.slice(mark).filter((i) => i.id === `zw:${pid}`)).toEqual([]);
+    }, 60_000);
+
+    it('(0.7.32) ping cho trang ERP mẫu CẤU TRÚC của tin không đọc được (thẻ, lớp, data-component; không chữ, không đường dẫn)', async () => {
+      await zalo.click('[anim-data-id="3234567890123456"] .conv-item');
+      const dom = await until(async () => {
+        const d = (await ext({ type: 'locaith.ping' })).zalo.dom;
+        return d?.bubbles?.some((x: string) => x.includes('[dc=bubble-message]')) ? d : null;
+      });
+      expect(dom.bubbles.some((x: string) => x.includes('[dc=bubble-message]') && x.includes('img'))).toBe(true);
+      expect(JSON.stringify(dom)).not.toMatch(/https?:|zdn|Hoa|Cô/);
+      expect(dom.row).toMatch(/conv-item/);
+      expect((await ext({ type: 'locaith.ping' })).zalo.features).toEqual(expect.arrayContaining(['attachments', 'reactions']));
+    }, 60_000);
+
     it('ERP gỡ kết nối (401): tiện ích xoá token, gỡ mã trong trang, báo «chưa nối»', async () => {
       erp.revoked = true;
       await zalo.evaluate(() => (window as unknown as { zIncoming: (a: string, b: string, c: string) => void }).zIncoming('1234567890123456', 'Chị Lan Demo', 'Em ơi?'));

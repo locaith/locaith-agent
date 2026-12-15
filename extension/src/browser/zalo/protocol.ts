@@ -59,6 +59,16 @@ export interface ZaloHealth {
   me: 'uid' | 'name' | null;
   /** (0.7.31) danh sách cuộc trò chuyện về ERP tới đâu — trang ERP hiện «Chưa đồng bộ danh sách vì …» */
   sync?: ZaloSync | null;
+  /** (0.7.32) mẫu CẤU TRÚC (thẻ, tên lớp, data-component — không chữ, không đường dẫn) của chỗ tiện ích chưa đọc được, để sửa bộ chọn */
+  dom?: ZaloDomSample | null;
+}
+
+/** (0.7.32) Mẫu cấu trúc: `bubbles` — tin không đọc ra chữ hay ảnh; `reaction` — vùng thả cảm xúc (hay một dòng tin khi không thấy vùng đó);
+ *  `row` — một dòng của danh sách cuộc trò chuyện. Mỗi mẫu là chuỗi kiểu `div.chat-message[dc=photo]{img.zimg,…}`. */
+export interface ZaloDomSample {
+  bubbles?: string[];
+  reaction?: string;
+  row?: string;
 }
 
 /** (0.7.31) Trạng thái gửi danh sách cuộc trò chuyện. Chỉ số đếm, không có nội dung. */
@@ -95,7 +105,45 @@ export interface ZaloItem {
   official?: boolean;
   /** (0.7.30) cuộc với chính mình («Cloud của tôi» / «My Documents») */
   self?: boolean;
+  /** (0.7.32) ảnh / sticker của tin (đường dẫn https trên máy chủ Zalo); tin chỉ có ảnh thì `text` rỗng */
+  attachments?: ZaloAttachment[];
+  /** (0.7.32) lượt thả cảm xúc ĐỦ danh sách hiện tại ([] = không còn); không có trường này = không đọc được */
+  reactions?: ZaloReaction[];
 }
+
+/** (0.7.32) Ảnh, sticker… của một tin. Chỉ đường dẫn https trên máy chủ Zalo; `blob:` / `data:` (ảnh vừa gửi, chưa lên máy chủ) thì chưa gửi. */
+export interface ZaloAttachment {
+  kind: 'image' | 'sticker' | 'file' | 'video';
+  url: string;
+  w?: number;
+  h?: number;
+  name?: string;
+}
+/** (0.7.32) Một loại cảm xúc thả vào tin: emoji thật hay mã của Zalo («/-heart»); `mine`: chính chủ có thả. */
+export interface ZaloReaction {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+export const MAX_ATTACH = 12;
+/** Máy chủ của Zalo (ảnh, sticker, tệp). */
+export const zaloUrl = (u: unknown): string | null => {
+  if (typeof u !== 'string' || u.length > 1000) return null;
+  try {
+    const x = new URL(u);
+    return x.protocol === 'https:' && /(^|\.)(zdn\.vn|zadn\.vn|zalo\.me|zaloapp\.com|zalo\.vn)$/i.test(x.hostname) ? x.href : null;
+  } catch {
+    return null;
+  }
+};
+/** Mã cảm xúc của Zalo («/-heart», «/-strong», «:>», «:o», «:-((», «:-h») hay emoji thật. */
+export const reactionCode = (s: unknown): string | null => {
+  if (typeof s !== 'string') return null;
+  const v = s.trim();
+  if (!v || v.length > 16) return null;
+  if (/^\/-[a-z]{1,12}$/i.test(v) || /^[:;][^\s]{1,4}$/.test(v)) return v;
+  return /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\ufe0f\u{1f3fb}-\u{1f3ff}])+$/u.test(v) ? v : null;
+};
 
 /** (0.7.30) Một dòng của danh sách cuộc trò chuyện Zalo Web đang hiện (khớp `POST /zalo/personal/{id}/conversations` của ERP). */
 export interface ZaloConv {

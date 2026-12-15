@@ -14,6 +14,7 @@ import {
   erpOriginOk,
   isGroupId,
   isPersonId,
+  MAX_ATTACH,
   MAX_CONVS,
   MAX_TEXT,
   TOKEN_RE,
@@ -27,10 +28,15 @@ import {
   ZALO_SCRIPT_FILE,
   ZALO_SCRIPT_ID,
   SYNC_REASONS,
+  reactionCode,
+  zaloUrl,
+  type ZaloAttachment,
   type ZaloConv,
+  type ZaloDomSample,
   type ZaloHealth,
   type ZaloItem,
   type ZaloLink,
+  type ZaloReaction,
   type ZaloSync,
   type ZaloWaiting,
 } from './protocol';
@@ -152,8 +158,10 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
         health: l ? health : null,
         // (0.7.31) danh sách cuộc trò chuyện về ERP tới đâu (trang ERP hiện «Chưa đồng bộ danh sách vì …»)
         sync: l ? (health?.sync ?? null) : null,
+        // (0.7.32) mẫu cấu trúc chỗ tiện ích chưa đọc được (không chữ, không đường dẫn)
+        dom: l ? (health?.dom ?? null) : null,
         // việc bản này làm được: trang ERP chỉ dựa vào «Gửi» trực tiếp khi có `send` (bản cũ hơn: dùng «Điền»)
-        features: ['conversations', 'history', 'auto', 'send', 'kick'],
+        features: ['conversations', 'history', 'auto', 'send', 'kick', 'attachments', 'reactions'],
       },
     };
   }
@@ -274,7 +282,30 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
       if (i.self === true && !group) it.self = true;
       const at = str(i.at, 40);
       if (at && !Number.isNaN(Date.parse(at))) it.at = at;
-      return it.id && it.peer_id && it.text.trim() ? [it] : [];
+      // (0.7.32) ảnh / sticker: chỉ https trên máy chủ Zalo, tối đa MAX_ATTACH; thả cảm xúc: emoji hay mã của Zalo, đủ danh sách ([] = không còn)
+      const atts = (Array.isArray(i.attachments) ? i.attachments : []).slice(0, MAX_ATTACH).flatMap((x: unknown): ZaloAttachment[] => {
+        const a = x as Msg;
+        const url = zaloUrl(a?.url);
+        const kind = ['image', 'sticker', 'file', 'video'].includes(String(a?.kind)) ? (a.kind as ZaloAttachment['kind']) : null;
+        if (!url || !kind) return [];
+        const out: ZaloAttachment = { kind, url };
+        const w = typeof a.w === 'number' && a.w > 0 && a.w < 20_000 ? Math.round(a.w) : 0;
+        const h = typeof a.h === 'number' && a.h > 0 && a.h < 20_000 ? Math.round(a.h) : 0;
+        if (w && h) [out.w, out.h] = [w, h];
+        const name = str(a.name, 190);
+        if (name) out.name = name;
+        return [out];
+      });
+      if (atts.length) it.attachments = atts;
+      if (Array.isArray(i.reactions)) {
+        it.reactions = i.reactions.slice(0, 20).flatMap((x: unknown): ZaloReaction[] => {
+          const r = x as Msg;
+          const emoji = reactionCode(r?.emoji);
+          const count = typeof r?.count === 'number' && Number.isFinite(r.count) ? Math.max(1, Math.min(9999, Math.round(r.count))) : 1;
+          return emoji ? [{ emoji, count, mine: r.mine === true }] : [];
+        });
+      }
+      return it.id && it.peer_id && (it.text.trim() || atts.length) ? [it] : [];
     });
     if (!items.length) return { ok: true, kept: 0 };
     const r = await erp(`/zalo/personal/${l.account.id}/inbound`, { items });
@@ -390,6 +421,19 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
         if (v !== undefined) sync[k] = v;
       }
       clean.sync = sync;
+    }
+    // (0.7.32) mẫu cấu trúc: chỉ thẻ, tên lớp, data-component — giữ đúng bộ ký tự đó, cắt ngắn
+    const d = h.dom as Partial<ZaloDomSample> | null | undefined;
+    if (d && typeof d === 'object') {
+      const shape = (v: unknown): string | undefined => (typeof v === 'string' && /^[\w\-.,{}[\]=…]{1,1500}$/.test(v) ? v : undefined);
+      const dom: ZaloDomSample = {};
+      const bubbles = (Array.isArray(d.bubbles) ? d.bubbles : []).map(shape).filter((x): x is string => !!x).slice(0, 3);
+      if (bubbles.length) dom.bubbles = bubbles;
+      const reaction = shape(d.reaction);
+      if (reaction) dom.reaction = reaction;
+      const row = shape(d.row);
+      if (row) dom.row = row;
+      if (Object.keys(dom).length) clean.dom = dom;
     }
     await local.set({ [ZALO_HEALTH]: clean });
     return { ok: true };
