@@ -15,6 +15,7 @@ import {
   isSystemName,
   MAX_TEXT,
   readDayLabel,
+  sendGate,
   tidyLedger,
   unreadCount,
   ZALO_CONSENT_V,
@@ -349,7 +350,7 @@ describe('Zalo cá nhân qua Zalo Web: dịch vụ nền', () => {
     });
     expect(await t.fromZalo({ type: 'lc-zalo-waiting' })).toEqual({
       ok: true,
-      items: [{ id: 12, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ shop còn hàng ạ', auto: true, group: false }],
+      items: [{ id: 12, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ shop còn hàng ạ', auto: true, group: false, send: false }],
     });
     expect(t.log.fetches[0].url).toBe(`${ERP}/api/v1/zalo/personal/7/waiting`);
     expect(t.log.fetches[0].init.method).toBe('GET');
@@ -378,6 +379,62 @@ describe('Zalo cá nhân qua Zalo Web: dịch vụ nền', () => {
       { id: 'zp:4234567890123456:1', peer_id: '4234567890123456', peer_name: 'Zalo Official Account', peer_avatar: null, text: 'Chào mừng', mine: false, official: true },
     ]);
   });
+
+  it('(0.7.31) câu «Gửi» người dùng bấm trong ERP (`send`) tới mã trong trang: cho một người hay một nhóm (kèm giờ vào hàng chờ); `send` thắng `auto`; mã lạ thì không', async () => {
+    await ready();
+    t.erp.push({
+      status: 200,
+      body: {
+        items: [
+          { id: 21, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ em gửi chị báo giá', auto: false, group: false, send: true, at: '2026-12-15T22:50:00+07:00' },
+          { id: 22, peer_id: 'g99887766', peer_name: 'Nhóm', text: 'Chiều nay họp nhé', auto: false, group: true, send: true },
+          { id: 23, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'auto và send', auto: true, group: false, send: true },
+          { id: 24, peer_id: '-1000', peer_name: 'Lạ', text: 'không gửi', send: true },
+          { id: 25, peer_id: '2234567890123456', peer_name: 'Anh Minh', text: 'câu thường', auto: false, group: false, send: false },
+        ],
+      },
+    });
+    expect(await t.fromZalo({ type: 'lc-zalo-waiting' })).toEqual({
+      ok: true,
+      items: [
+        { id: 21, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ em gửi chị báo giá', auto: false, group: false, send: true, at: '2026-12-15T22:50:00+07:00' },
+        { id: 22, peer_id: 'g99887766', peer_name: 'Nhóm', text: 'Chiều nay họp nhé', auto: false, group: true, send: true },
+        { id: 23, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'auto và send', auto: false, group: false, send: true },
+      ],
+    });
+  });
+
+  it('(0.7.31) ERP gõ cửa (`locaith.zalo.kick`): báo mã trong mọi tab Zalo Web đang mở, KHÔNG đưa tab lên, không mở tab mới; chưa mở Zalo Web thì nói rõ', async () => {
+    await t.fromErp(link);
+    await t.fromConnect({ type: 'lc-zalo-granted' });
+    t.log.created.length = 0;
+    expect(await t.fromErp({ type: 'locaith.zalo.kick' })).toEqual({ ok: false, error: 'closed', tabs: 0 });
+    const zaloTab = t.addTab('https://chat.zalo.me/');
+    expect(await t.fromErp({ type: 'locaith.zalo.kick' })).toEqual({ ok: true, tabs: 1 });
+    expect(t.log.sent.filter((x) => x.m.type === 'lc-zalo-kick').map((x) => x.tabId)).toEqual([zaloTab]);
+    expect(t.log.activated).toEqual([]);
+    expect(t.log.created).toEqual([]);
+    // trang khác không gõ cửa được
+    expect(await t.fromErp({ type: 'locaith.zalo.kick' }, 'https://trang-la.example')).toBe('(không ai trả lời)');
+  });
+
+  it('(0.7.31) mã trong Zalo Web nhờ gõ cửa lại sau một lúc: dịch vụ nền gửi `lc-zalo-kick` về đúng tab đó (tối thiểu 0,5 giây)', async () => {
+    await ready();
+    expect(await t.fromZalo({ type: 'lc-zalo-later', ms: 10 })).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 650));
+    expect(t.log.sent.filter((x) => x.m.type === 'lc-zalo-kick').map((x) => x.tabId)).toEqual([900]);
+  });
+
+  it('(0.7.31) trạng thái danh sách đi kèm báo cáo sức khoẻ và tới trang ERP (`zalo.sync`: chỉ trạng thái, lý do, số đếm); ERP lỗi khi nhận danh sách: báo mã HTTP', async () => {
+    await ready();
+    await t.fromZalo({ type: 'lc-zalo-health', health: { state: 'reading', list: true, input: true, me: 'uid', sync: { state: 'waiting', reason: 'scroll', top: 312.4, text: 'không được lọt' } } });
+    const ping = (await t.fromErp({ type: 'locaith.ping' })) as { zalo: { sync: Record<string, unknown>; features: string[] } };
+    expect(ping.zalo.sync).toMatchObject({ state: 'waiting', reason: 'scroll', top: 312 });
+    expect(ping.zalo.sync.text).toBeUndefined();
+    expect(ping.zalo.features).toEqual(expect.arrayContaining(['conversations', 'send', 'kick']));
+    t.erp.push({ status: 500, body: { detail: 'Internal Server Error' } });
+    expect(await t.fromZalo({ type: 'lc-zalo-convs', items: [{ peer_id: '1234567890123456', name: 'A' }] })).toEqual({ ok: false, error: 'http', status: 500 });
+  });
 });
 
 describe('(0.7.30) «Trả lời tự động»: chốt và sổ', () => {
@@ -399,6 +456,18 @@ describe('(0.7.30) «Trả lời tự động»: chốt và sổ', () => {
     expect(autoGate({ ...emptyLedger(), sent: twenty.map((x) => x - 200_000) }, now, ITEM, true, lim)).toBe('ok');
   });
 
+  it('(0.7.31) câu «Gửi» người dùng bấm: tối đa 120 lần một giờ (chặn vòng lặp lỗi), cách nhau 3 giây, tab đang hiện mà người dùng đang gõ thì chờ', () => {
+    const now = 50_000_000;
+    expect(sendGate(emptyLedger(), now, true)).toBe('ok');
+    expect(sendGate(emptyLedger(), now, false)).toBe('send:busy');
+    expect(sendGate({ ...emptyLedger(), sends: [now - 2000] }, now, true)).toBe('send:gap');
+    expect(sendGate({ ...emptyLedger(), sends: [now - 3500] }, now, true)).toBe('ok');
+    expect(sendGate({ ...emptyLedger(), sends: Array.from({ length: 120 }, (_, i) => now - 3_000_000 + i * 20_000) }, now, true)).toBe('send:hour');
+    // lần tự trả lời không tính vào giới hạn của câu «Gửi», và ngược lại
+    expect(sendGate({ ...emptyLedger(), sent: [now - 1000] }, now, true)).toBe('ok');
+    expect(autoGate({ ...emptyLedger(), sends: [now - 1000] }, now, ITEM, true, lim)).toBe('ok');
+  });
+
   it('sổ đọc từ bộ nhớ: hỏng thì thành sổ trống; bỏ lần gửi quá một giờ, kết quả quá hai ngày', () => {
     const now = 100 * 86_400_000;
     expect(tidyLedger(null, now)).toEqual(emptyLedger());
@@ -407,7 +476,8 @@ describe('(0.7.30) «Trả lời tự động»: chốt và sổ', () => {
       { sent: [now - 10, now - 4_000_000, 'x'], done: { '1': { at: now - 1000, r: 'auto:sent' }, '2': { at: now - 3 * 86_400_000, r: 'auto:sent' }, '3': 'x' }, tries: { '4': { at: now, n: 1 } } },
       now,
     );
-    expect(l).toEqual({ sent: [now - 10], done: { '1': { at: now - 1000, r: 'auto:sent' } }, tries: { '4': { at: now, n: 1 } } });
+    expect(l).toEqual({ sent: [now - 10], done: { '1': { at: now - 1000, r: 'auto:sent' } }, tries: { '4': { at: now, n: 1 } }, sends: [] });
+    expect(tidyLedger({ sends: [now - 5, now - 3_700_000] }, now).sends).toEqual([now - 5]);
   });
 
   it('nhãn ngày giờ của Zalo Web: «Hôm nay», «Hôm qua», «14/12», «14/12/2026», thứ trong tuần, chỉ giờ; lạ thì null', () => {

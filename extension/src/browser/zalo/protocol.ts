@@ -57,7 +57,24 @@ export interface ZaloHealth {
   input: boolean;
   /** cách nhận ra tài khoản Zalo của chính người dùng: mã tài khoản, hay tên (dự phòng) */
   me: 'uid' | 'name' | null;
+  /** (0.7.31) danh sách cuộc trò chuyện về ERP tới đâu — trang ERP hiện «Chưa đồng bộ danh sách vì …» */
+  sync?: ZaloSync | null;
 }
+
+/** (0.7.31) Trạng thái gửi danh sách cuộc trò chuyện. Chỉ số đếm, không có nội dung. */
+export interface ZaloSync {
+  /** ok: lần gửi gần nhất thành công; waiting: đang chờ (lý do ở `reason`); error: ERP trả lỗi */
+  state: 'ok' | 'waiting' | 'error';
+  /** search: ô tìm của Zalo Web có chữ; scroll: danh sách đang cuộn xuống; empty: không đọc được dòng nào; missing: ERP chưa có đường;
+   *  http: ERP trả lỗi (mã ở `status`); account: ERP không nhận tài khoản này */
+  reason?: 'search' | 'scroll' | 'empty' | 'missing' | 'http' | 'account';
+  /** số dòng đọc được / đã gửi; vị trí cuộn (px) của khung danh sách; mã HTTP */
+  rows?: number;
+  top?: number;
+  status?: number;
+  at?: number;
+}
+export const SYNC_REASONS: readonly string[] = ['search', 'scroll', 'empty', 'missing', 'http', 'account'];
 
 /** Một tin tiện ích đọc được (khớp `personal_inbound` của ERP). */
 export interface ZaloItem {
@@ -110,6 +127,10 @@ export interface ZaloWaiting {
   text: string;
   auto: boolean;
   group: boolean;
+  /** (0.7.31) người dùng bấm «Gửi» trong ERP: tiện ích gửi ngay qua Zalo Web (người dùng đã chọn chữ và người nhận) */
+  send: boolean;
+  /** lúc câu vào hàng chờ (ISO), nếu ERP cho: câu «Gửi» quá cũ thì không gửi nữa */
+  at?: string;
 }
 
 export const TOKEN_RE = /^erpv1\.[A-Za-z0-9_-]{8,1500}\.[A-Za-z0-9_-]{16,200}$/;
@@ -130,6 +151,15 @@ export const isGroupId = (peer: string): boolean => /^[a-z]\d{4,24}$/i.test(peer
 export const AUTO = { holdMs: 30_000, gapMs: 30_000, perHour: 20, idleMs: 60_000, pollMs: 20_000, fillMs: 180_000 } as const;
 export type AutoLimits = { readonly [K in keyof typeof AUTO]: number };
 
+/**
+ * (0.7.31) Câu người dùng bấm «Gửi» trong ERP (`send`): gửi ngay, trong tab Zalo Web ở nền (không đưa tab lên). gapMs: hai câu cách nhau ít nhất;
+ * perHour: chặn vòng lặp lỗi (người thật hiếm khi gửi quá chừng này một giờ); quietMs: tab đang hiện và người dùng vừa gõ / bấm thì chờ họ ngừng
+ * chừng này; retryMs: dừng giữa chừng (ô nhắn có chữ soạn dở, không mở được cuộc…) thì thử lại sau chừng này; staleMs: câu vào hàng chờ quá lâu
+ * (ERP cho `at`) thì không gửi nữa — người dùng bấm lại.
+ */
+export const SEND = { gapMs: 3000, perHour: 120, quietMs: 4000, retryMs: 20_000, staleMs: 30 * 60_000 } as const;
+export type SendLimits = { readonly [K in keyof typeof SEND]: number };
+
 /** Sổ «Trả lời tự động» (chrome.storage.local `lc.zalo.auto`). */
 export interface AutoLedger {
   /** lúc đã bấm Enter cho một câu tự gửi (giữ một giờ) */
@@ -138,22 +168,25 @@ export interface AutoLedger {
   done: Record<string, { at: number; r: string }>;
   /** mã câu → số lần thử dừng TRƯỚC khi bấm Enter (không mở được cuộc, ô nhắn đang có chữ…): ba lần thì thôi */
   tries: Record<string, { at: number; n: number }>;
+  /** (0.7.31) lúc đã bấm Enter cho một câu người dùng bấm «Gửi» trong ERP (giữ một giờ) */
+  sends: number[];
 }
 
 const HOUR = 3_600_000;
-export const emptyLedger = (): AutoLedger => ({ sent: [], done: {}, tries: {} });
+export const emptyLedger = (): AutoLedger => ({ sent: [], done: {}, tries: {}, sends: [] });
 
 /** Sổ đọc từ bộ nhớ (có thể hỏng / của bản cũ) thành sổ dùng được, bỏ những gì quá hạn. */
 export function tidyLedger(raw: unknown, now: number): AutoLedger {
   const l = (raw && typeof raw === 'object' ? raw : {}) as Partial<AutoLedger>;
-  const sent = (Array.isArray(l.sent) ? l.sent : []).filter((t): t is number => typeof t === 'number' && now - t < HOUR && t <= now + 60_000).slice(-200);
+  const hour = (v: unknown): number[] => (Array.isArray(v) ? v : []).filter((t): t is number => typeof t === 'number' && now - t < HOUR && t <= now + 60_000).slice(-200);
+  const sent = hour(l.sent);
   const keep = <T extends { at: number }>(o: unknown, ms: number): Record<string, T> =>
     Object.fromEntries(
       Object.entries(o && typeof o === 'object' ? (o as Record<string, T>) : {})
         .filter(([, v]) => v && typeof v.at === 'number' && now - v.at < ms)
         .slice(-500),
     );
-  return { sent, done: keep(l.done, 2 * 24 * HOUR), tries: keep(l.tries, 24 * HOUR) };
+  return { sent, done: keep(l.done, 2 * 24 * HOUR), tries: keep(l.tries, 24 * HOUR), sends: hour(l.sends) };
 }
 
 /**
@@ -213,6 +246,18 @@ export function readDayLabel(label: string, now: Date): { day: Date; clock: { h:
     else if (clock && /^\s*\d{1,2}:\d{2}\s*$/.test(s)) day = today; // chỉ có giờ: hôm nay
   }
   return day ? { day, clock } : null;
+}
+
+/**
+ * (0.7.31) Câu «Gửi» (người dùng tự bấm trong ERP) có được gửi BÂY GIỜ không: tối đa perHour lần một giờ (chặn vòng lặp lỗi), cách lần trước
+ * ít nhất gapMs, và — khi tab Zalo Web đang hiện — người dùng đã ngừng gõ / bấm quietMs. Nhóm, tài khoản chính thức, chính mình: gửi được.
+ */
+export function sendGate(l: AutoLedger, now: number, quiet: boolean, lim: SendLimits = SEND): 'ok' | 'send:hour' | 'send:gap' | 'send:busy' {
+  const recent = l.sends.filter((t) => now - t < HOUR);
+  if (recent.length >= lim.perHour) return 'send:hour';
+  if (recent.length && now - Math.max(...recent) < lim.gapMs) return 'send:gap';
+  if (!quiet) return 'send:busy';
+  return 'ok';
 }
 
 /** Số tin chưa đọc từ chữ trên huy hiệu của Zalo Web («3», «5+», «99+»); có dấu chưa đọc mà không có số thì 1. */

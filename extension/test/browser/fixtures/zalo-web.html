@@ -33,6 +33,7 @@
   // tài khoản của chính mình nằm trong tên cơ sở dữ liệu (cách tiện ích nhận ra tài khoản)
   indexedDB.open('zdb_6827393651837372474_main');
   window.enters = 0;
+  window.slowPaste = 0;
   window.buttonClicks = 0;
   window.sentLog = [];
   window.trustedOnly = false;
@@ -149,13 +150,23 @@
   input.addEventListener('paste', (e) => {
     e.preventDefault();
     const text = e.clipboardData.getData('text/plain');
-    input.textContent = '';
-    text.split('\n').forEach((line, i) => {
-      const d = document.createElement('div');
-      d.id = 'input_line_' + i;
-      d.textContent = line;
-      input.appendChild(d);
-    });
+    // chèn TẠI CUỐI ô (như trình soạn thật chèn tại con trỏ): ô đã có chữ thì nối thêm — để thấy được lỗi chèn hai lần
+    const put = () => {
+      text.split('\n').forEach((line, i) => {
+        const last = input.lastElementChild;
+        if (i === 0 && last && input.innerText.trim()) { last.textContent += line; return; }
+        if (i === 0 && !last && input.textContent) { input.appendChild(document.createTextNode(line)); return; }
+        const d = document.createElement('div');
+        d.id = 'input_line_' + input.children.length;
+        d.textContent = line;
+        input.appendChild(d);
+      });
+    };
+    // window.slowPaste = mô phỏng trình soạn nhận lệnh dán nhưng chèn TRỄ: hẹn giờ khi tab hiện; khung hình (rAF) khi tab ẩn — rAF không chạy tới khi tab hiện lại
+    if (window.slowPaste) {
+      if (document.hidden) requestAnimationFrame(() => setTimeout(put, window.slowPaste));
+      else setTimeout(put, window.slowPaste);
+    } else put();
   });
   // như Zalo: Enter (không Shift) = gửi; window.trustedOnly = mô phỏng trình soạn bỏ qua phím giả (tiện ích phải dùng nút Gửi)
   input.addEventListener('keydown', (e) => {
@@ -198,6 +209,8 @@
     if (c.id === openId) renderView();
   };
   window.zOrder = () => convs.map((c) => c.id);
+  // người dùng sửa / xoá chữ đang soạn dở của một cuộc
+  window.zSetDraft = (id, text) => { if (id === openId) input.textContent = text; else { const c = convs.find((x) => x.id === id); if (c) c.draft = text; } };
   window.zDraft = (id) => (id === openId ? input.innerText : ((convs.find((c) => c.id === id) || {}).draft ? (() => { const d = document.createElement('div'); d.innerHTML = convs.find((c) => c.id === id).draft; return d.textContent; })() : '')).trim();
   window.zMsgs = (id) => (convs.find((c) => c.id === id) || { msgs: [] }).msgs.map((m) => ({ me: m.me, text: m.text || null }));
   window.zTyping = (id, on) => { const c = convs.find((x) => x.id === id); c.typing = on; renderList(); };

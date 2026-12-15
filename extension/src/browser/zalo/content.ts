@@ -8,7 +8,11 @@
  *     thứ tự) khi mở Zalo Web và mỗi lần danh sách đổi (giãn ít nhất SYNC_MS); khi người dùng mở một cuộc (cả nhóm), đưa các tin chữ đang hiện
  *     (tối đa MAX_HISTORY) làm lịch sử (`history`: ERP giữ lại, không tính chưa đọc, không tự trả lời). KHÔNG tự mở cuộc nào chỉ để đọc lịch sử:
  *     mở một cuộc trên Zalo là báo «Đã xem» cho người kia và xoá dấu chưa đọc trên điện thoại.
- *  3. khi trang ERP nhờ («Điền»): mở đúng cuộc trò chuyện và ĐIỀN câu trả lời đã duyệt vào ô nhắn. Không bấm Enter: người dùng tự gửi.
+ *  3. khi trang ERP nhờ («Điền lại»): mở đúng cuộc trò chuyện và ĐIỀN câu trả lời đã duyệt vào ô nhắn. Không bấm Enter: người dùng tự gửi.
+ *     (0.7.31) Người dùng bấm «Gửi» trong ERP: câu mang `send` trong `/waiting` được gửi NGAY trong tab Zalo Web ở nền (không đưa tab lên) —
+ *     người dùng đã tự chọn chữ và người nhận, nên không chờ, không cần tin cuối là của người kia, gửi được cả vào nhóm. Vẫn giữ: tab đang hiện
+ *     mà người dùng đang gõ thì chờ họ ngừng; ô nhắn có chữ soạn dở thì không đụng (thử lại sau); mỗi câu một lần Enter, ghi sổ trước khi bấm;
+ *     cách nhau SEND.gapMs. Trang ERP gõ cửa (`locaith.zalo.kick`) để khỏi chờ tới lần hỏi kế tiếp.
  *  4. (0.7.30) «Trả lời tự động» — CHỈ khi người dùng bật trong ERP (mặc định tắt). ERP đánh dấu `auto` câu nó tự gửi; dịch vụ nền chỉ chuyển cho đây
  *     câu `auto` gửi cho một người. Một câu chỉ được gửi khi qua ĐỦ các chốt: chờ LIM.holdMs (người dùng xem / huỷ trong ERP) rồi hỏi lại ERP câu đó
  *     còn chờ, đúng chữ; `autoGate` (không bao giờ vào nhóm, giãn LIM.gapMs, tối đa LIM.perHour tin một giờ, Zalo Web không có ai dùng: tab ẩn hoặc
@@ -25,8 +29,8 @@ import {
   isPerson,
   lastIsMine,
   lastText,
-  listAtTop,
   listConvs,
+  listScroll,
   myUid,
   myself,
   readConvs,
@@ -38,6 +42,8 @@ import {
 import {
   AUTO,
   autoGate,
+  SEND,
+  sendGate,
   MAX_HISTORY,
   MAX_TEXT,
   sameText,
@@ -46,6 +52,8 @@ import {
   ZALO_SEEN,
   type AutoLedger,
   type AutoLimits,
+  type SendLimits,
+  type ZaloSync,
   type ZaloHealth,
   type ZaloItem,
   type ZaloWaiting,
@@ -78,6 +86,8 @@ const HEARTBEAT_MS = 90_000;
 const SEEN_MAX = 600;
 /** Bản --test (e2e trên Chrome thật) chạy ĐÚNG logic này với thời gian ngắn lại; bản phát hành dùng AUTO của protocol.ts. */
 const LIM: AutoLimits = __ND_TEST__ ? { ...AUTO, holdMs: 1500, gapMs: 4000, idleMs: 2000, pollMs: 1000, fillMs: 6000 } : AUTO;
+/** câu «Gửi» từ ERP (0.7.31): bản --test chạy cùng logic với thời gian ngắn lại */
+const SLIM: SendLimits = __ND_TEST__ ? { ...SEND, gapMs: 1500, quietMs: 1500, retryMs: 2000 } : SEND;
 /** danh sách cuộc trò chuyện: hai lần gửi ERP cách nhau ít nhất chừng này */
 const SYNC_MS = __ND_TEST__ ? 1500 : 15_000;
 /** ERP chưa có đường mới (bản ERP cũ hơn tiện ích): thử lại sau chừng này */
@@ -263,13 +273,19 @@ async function flush(): Promise<void> {
 let syncSig = '';
 let syncAt = 0;
 let syncOff = 0;
+/** (0.7.31) danh sách về ERP tới đâu (đi kèm báo cáo sức khoẻ, trang ERP đọc qua `locaith.ping`) */
+let syncNote: Omit<ZaloSync, 'at'> = { state: 'waiting', reason: 'empty', rows: 0 };
 /** dòng xem trước gần nhất KHÔNG phải «Đang soạn tin» của từng cuộc */
 const shown = new Map<string, { preview: string; mine: boolean }>();
 
 async function syncList(): Promise<void> {
   const now = Date.now();
-  // đang tìm (danh sách là kết quả tìm) hay đang cuộn xuống (Zalo Web có thể bỏ các dòng phía trên): chờ
-  if (now < syncOff || now - syncAt < SYNC_MS || searching(document) || !listAtTop(document)) return;
+  if (now < syncOff) return void (syncNote = { state: 'error', reason: 'missing' });
+  if (now - syncAt < SYNC_MS) return;
+  // đang tìm (danh sách là kết quả tìm) hay đang cuộn xuống (Zalo Web có thể bỏ các dòng phía trên): chờ, và nói lý do
+  if (searching(document)) return void (syncNote = { state: 'waiting', reason: 'search' });
+  const top = listScroll(document);
+  if (top > 8) return void (syncNote = { state: 'waiting', reason: 'scroll', top: Math.round(top) });
   const items = listConvs(document, myId).map(({ typing, ...c }) => {
     if (!typing) {
       shown.set(c.peer_id, { preview: c.preview, mine: c.mine });
@@ -279,14 +295,21 @@ async function syncList(): Promise<void> {
     return { ...c, preview: before?.preview ?? '', mine: before?.mine ?? false };
   });
   if (shown.size > 1000) shown.clear();
-  if (!items.length) return;
+  if (!items.length) return void (syncNote = { state: 'waiting', reason: 'empty', rows: readConvs(document, myId).length });
   const sig = JSON.stringify(items);
-  if (sig === syncSig) return;
+  if (sig === syncSig) return void (syncNote = { state: 'ok', rows: items.length }); // ERP đã có đúng danh sách này
   syncAt = now;
-  const r = await ask<{ ok: boolean; error?: string }>({ type: 'lc-zalo-convs', items, full: true });
-  if (r?.ok) syncSig = sig;
-  else if (r?.error === 'missing') syncOff = now + RETRY_MISSING_MS;
-  else if (r?.error === 'account') account = false;
+  const r = await ask<{ ok: boolean; error?: string; status?: number }>({ type: 'lc-zalo-convs', items, full: true });
+  if (r?.ok) {
+    syncSig = sig;
+    syncNote = { state: 'ok', rows: items.length };
+  } else if (r?.error === 'missing') {
+    syncOff = now + RETRY_MISSING_MS;
+    syncNote = { state: 'error', reason: 'missing' };
+  } else if (r?.error === 'account') {
+    account = false;
+    syncNote = { state: 'error', reason: 'account' };
+  } else syncNote = { state: 'error', reason: 'http', status: typeof r?.status === 'number' ? r.status : 0 };
 }
 
 /** cuộc đã đưa lịch sử (đổi cuộc thì đọc lại) */
@@ -373,12 +396,14 @@ async function openConv(peer: string, name: string): Promise<boolean> {
     searched = true;
     el = await waitFor(find, 4000);
   }
+  let opened = false;
   if (el) {
     el.click();
-    if (await waitFor(() => isOpen(find() ?? el, document, name), 4000)) return true;
+    opened = !!(await waitFor(() => isOpen(find() ?? el, document, name), 4000));
   }
-  if (searched && search) setInput(search, '');
-  return false;
+  // đã dùng ô tìm thì để nó trống (Zalo Web không tự xoá: danh sách sẽ mãi là kết quả tìm, và danh sách không về ERP được)
+  if (searched && search && search.value) setInput(search, '');
+  return opened;
 }
 
 function caretToEnd(el: HTMLElement): void {
@@ -392,15 +417,47 @@ function caretToEnd(el: HTMLElement): void {
 }
 
 /** Dán chữ vào ô nhắn như người dùng dán (trình soạn của Zalo tự xử lý xuống dòng); không nhận thì chèn chữ. */
-async function putText(box: HTMLElement, text: string): Promise<void> {
+/**
+ * Đặt chữ vào ô nhắn bằng MỘT cách duy nhất — không bao giờ hai (0.7.30 dán rồi, quá 600 ms chưa thấy chữ, chèn thêm bằng `insertText`; trình soạn
+ * của Zalo nhận lệnh dán nhưng chèn TRỄ nên ra chữ nhân đôi «XX»):
+ *  • tab đang ẩn: chỉ `insertText` (đồng bộ; tab ẩn thì trình soạn không chạy kịp phần chèn trễ của lệnh dán);
+ *  • tab đang hiện: dán như người dùng dán; trình soạn nhận (chặn mặc định) thì CHỈ chờ nó chèn, dù trễ; không nhận thì `insertText`.
+ * Trả lại ô nhắn (đọc lại từ trang: Zalo có thể vẽ lại ô) khi chữ đã đúng, không thì null.
+ */
+async function putText(box: HTMLElement, text: string): Promise<HTMLElement | null> {
   box.focus();
   caretToEnd(box);
-  const dt = new DataTransfer();
-  dt.setData('text/plain', text);
-  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  if (!(await waitFor(() => sameText(boxText(box), text), 600))) {
-    if (!boxText(box)) document.execCommand('insertText', false, text);
+  if (document.hidden) {
+    document.execCommand('insertText', false, text);
+  } else {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', text);
+    const taken = !box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (!taken) document.execCommand('insertText', false, text);
   }
+  return waitFor(() => {
+    const b = inputBox(document);
+    return b && sameText(boxText(b), text) ? b : null;
+  }, 3000);
+}
+
+/**
+ * Ngay trước khi bấm Enter: đọc lại ô nhắn THẬT, đợi một chút rồi đọc lại lần nữa — chữ phải đúng `text` cả hai lần (bắt chữ dán trễ chèn thêm,
+ * hay ô vừa được vẽ lại). Đúng thì trả ô nhắn; sai thì null (người gọi xoá chữ, không bấm Enter).
+ */
+async function settled(text: string): Promise<HTMLElement | null> {
+  const first = inputBox(document);
+  if (!first || !sameText(boxText(first), text)) return null;
+  if (!document.hidden) await new Promise((r) => setTimeout(r, 400));
+  const b = inputBox(document);
+  return b && sameText(boxText(b), text) ? b : null;
+}
+
+/** Sau khi tin đi: ô nhắn phải trống; chữ vừa gửi hiện lại (lệnh dán trễ) thì xoá, để lần sau không thành «chữ soạn dở» hay bị gửi lần hai. */
+async function afterSend(text: string): Promise<void> {
+  if (!document.hidden) await new Promise((r) => setTimeout(r, 1500));
+  const b = inputBox(document);
+  if (b && boxText(b) && (sameText(boxText(b), text) || sameText(boxText(b), text + text))) clearBox(b);
 }
 
 /** Xoá chữ trong ô nhắn (chữ tiện ích vừa điền cho câu tự gửi không đi được). */
@@ -449,9 +506,14 @@ async function fill(peer: string, name: string, text: string): Promise<{ ok: boo
     if (before && !sameText(before, text)) return { ok: false, error: 'Ô nhắn trên Zalo Web đang có chữ. Xoá đi rồi bấm «Điền lại».' };
     if (!before) await putText(box, text);
     else box.focus();
-    if (!(await waitFor(() => sameText(boxText(box), text), 1500)))
-      return { ok: false, error: 'Zalo Web không nhận chữ điền vào. Chép câu trả lời trong ERP rồi dán vào Zalo.' };
-    caretToEnd(box);
+    const ready = await settled(text);
+    if (!ready) {
+      // chữ không đúng (vd bị chèn hai lần): xoá chữ tiện ích vừa điền, không để người dùng gửi nhầm
+      const now = inputBox(document);
+      if (!before && now && boxText(now)) clearBox(now);
+      return { ok: false, error: 'Zalo Web không nhận đúng chữ điền vào. Bấm «Điền lại», hoặc chép câu trả lời trong ERP rồi dán vào Zalo.' };
+    }
+    caretToEnd(ready);
     toast('Locaith AI đã điền câu trả lời. Đọc lại rồi bấm Enter để gửi.');
     return { ok: true };
   } finally {
@@ -494,15 +556,34 @@ async function askWaiting(): Promise<ZaloWaiting[] | null> {
   return r?.ok && Array.isArray(r.items) ? r.items : null;
 }
 
-async function autoReply(): Promise<void> {
+/** Câu chờ gửi: trước hết câu người dùng bấm «Gửi» trong ERP (`send`), rồi câu «Trả lời tự động» (`auto`). Mỗi lượt làm một câu. */
+async function outgoing(): Promise<void> {
   const now = Date.now();
   if (now - pollAt < LIM.pollMs || acting) return;
   pollAt = now;
-  const items = await askWaiting();
-  if (!items) return;
-  for (const id of Array.from(held.keys())) if (!items.some((i) => i.id === id)) held.delete(id); // đã gửi, hay người dùng huỷ trong ERP
-  if (!items.length) return;
+  const all = await askWaiting();
+  if (!all) return;
   const ledger = await loadLedger();
+  // ── câu «Gửi» (người dùng tự bấm): gửi ngay
+  const sends = all.filter((i) => i.send && !ledger.done[String(i.id)]);
+  for (const it of sends) {
+    const queued = it.at ? Date.parse(it.at) : NaN;
+    if (Number.isFinite(queued) && now - queued > SLIM.staleMs) ledger.done[String(it.id)] = { at: now, r: 'send:stale' }; // quá cũ: không gửi nữa
+  }
+  const ready = sends.filter((i) => !ledger.done[String(i.id)] && (!ledger.tries[String(i.id)] || now - ledger.tries[String(i.id)].at >= SLIM.retryMs));
+  if (ready.length) {
+    const gate = sendGate(ledger, now, quiet(), SLIM);
+    if (gate === 'ok') await sendNow(ready[0], ledger);
+    else await saveLedger(ledger);
+    // còn câu chờ (hay vừa phải chờ): hẹn dịch vụ nền gõ cửa lại
+    if (ready.length > (gate === 'ok' ? 1 : 0)) later(gate === 'send:gap' ? SLIM.gapMs : SLIM.quietMs);
+    return;
+  }
+  // câu «Gửi» đang chờ thử lại (ô nhắn có chữ soạn dở…) không chặn câu tự trả lời; đã hẹn gõ cửa lại khi dừng
+  if (sends.length) await saveLedger(ledger);
+  // ── câu «Trả lời tự động»
+  const items = all.filter((i) => i.auto && !i.send);
+  for (const id of Array.from(held.keys())) if (!items.some((i) => i.id === id)) held.delete(id); // đã gửi, hay người dùng huỷ trong ERP
   for (const it of items) {
     const h = held.get(it.id);
     if (!h || h.text !== it.text) held.set(it.id, { text: it.text, since: now }); // câu mới, hay ERP vừa sửa chữ: chờ lại từ đầu
@@ -522,11 +603,91 @@ async function autoReply(): Promise<void> {
   if (gate !== 'ok' || now - fillAt < LIM.fillMs || !document.querySelector(SEL.list) || searching(document)) return;
   // hỏi lại ERP ngay trước khi gửi: câu còn chờ, đúng chữ, vẫn tự gửi (người dùng có thể vừa huỷ hay sửa trong ERP)
   const again = await askWaiting();
-  if (!again?.some((i) => i.id === next.id && i.text === next.text && i.auto)) {
+  if (!again?.some((i) => i.id === next.id && i.text === next.text && i.auto && !i.send)) {
     held.delete(next.id);
     return;
   }
   await autoSend(next, ledger);
+}
+
+/** Tin của chính mình đang hiện (mã tin, hay chữ khi không có mã): để nhận ra tin vừa đi. */
+const mineNow = (): Set<string> => new Set(bubbles(document, 500).filter((b) => b.mine).map((b) => b.id ?? b.text));
+
+/** Bấm Enter MỘT lần trong ô nhắn; Zalo Web không nhận thì bấm nút Gửi MỘT lần. Đi rồi (ô nhắn trống, hay hiện tin mới của mình đúng chữ) là true. */
+async function press(box: HTMLElement, text: string, mineBefore: Set<string>): Promise<boolean> {
+  const went = (): boolean => !boxText(box) || bubbles(document, 500).some((b) => b.mine && !mineBefore.has(b.id ?? b.text) && sameText(b.text, text));
+  box.focus();
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+  if (await waitFor(went, 2500)) return true;
+  const btn = sendButton(document);
+  if (!btn) return false;
+  btn.click();
+  return !!(await waitFor(went, 2500));
+}
+
+/** (0.7.31) Tab Zalo Web đang ẩn, hoặc người dùng đã ngừng gõ / bấm SLIM.quietMs: gửi câu «Gửi» được. */
+const quiet = (): boolean => document.hidden || Date.now() - lastInput >= SLIM.quietMs;
+
+/** Nhờ dịch vụ nền gõ cửa lại sau `ms` (bộ hẹn giờ của tab nằm nền bị Chrome hãm tới mỗi phút một lần; của dịch vụ nền thì không). */
+function later(ms: number): void {
+  void ask({ type: 'lc-zalo-later', ms: Math.max(500, Math.min(30_000, Math.round(ms))) });
+}
+
+/**
+ * (0.7.31) Gửi câu người dùng bấm «Gửi» trong ERP, ngay trong tab Zalo Web đang mở (không đưa tab lên). Người dùng đã chọn chữ và người nhận:
+ * không chờ, gửi cả vào nhóm. Không đụng chữ soạn dở; người dùng vừa quay lại thì nhường; một lần Enter (ghi sổ trước); không đi thì xoá chữ.
+ */
+async function sendNow(it: ZaloWaiting, ledger: AutoLedger): Promise<void> {
+  const key = String(it.id);
+  acting = true;
+  const startInput = lastInput;
+  const before = readConvs(document, myId).find((c) => c.open) ?? null;
+  const touched = (): boolean => lastInput !== startInput && !document.hidden;
+  /** dừng TRƯỚC khi bấm Enter: thử lại sau SLIM.retryMs; ô nhắn có chữ soạn dở / người dùng đang dùng thì thử mãi (người dùng bấm «Gửi» rồi), lỗi khác năm lần thì thôi */
+  const retry = async (r: string): Promise<void> => {
+    const t = ledger.tries[key] ?? { at: 0, n: 0 };
+    ledger.tries[key] = { at: Date.now(), n: t.n + 1 };
+    if (r !== 'send:draft' && r !== 'send:busy' && t.n + 1 >= 5) ledger.done[key] = { at: Date.now(), r };
+    await saveLedger(ledger);
+    later(SLIM.retryMs);
+  };
+  let moved = false;
+  try {
+    if (!(await openConv(it.peer_id, it.peer_name))) return await retry('send:open');
+    moved = !!before && before.peer !== it.peer_id;
+    const box = await waitFor(() => inputBox(document), 5000);
+    if (!box) return await retry('send:box');
+    const had = boxText(box);
+    if (had && !sameText(had, it.text)) return await retry('send:draft'); // chữ người dùng soạn dở ở cuộc này: không đụng
+    if (touched()) return await retry('send:busy');
+    if (!had) await putText(box, it.text);
+    // chữ phải đúng MỘT bản, hai lần đọc liền nhau, ngay trước khi bấm Enter
+    const ready = await settled(it.text);
+    if (!ready || touched()) {
+      const now = inputBox(document);
+      if (now && boxText(now) && !had) clearBox(now);
+      return await retry(ready ? 'send:busy' : 'send:fill');
+    }
+    const mineBefore = mineNow();
+    ledger.sends.push(Date.now());
+    ledger.done[key] = { at: Date.now(), r: 'send:pressed' };
+    await saveLedger(ledger);
+    const ok = await press(ready, it.text, mineBefore);
+    ledger.done[key] = { at: Date.now(), r: ok ? 'send:sent' : 'send:stuck' };
+    await saveLedger(ledger);
+    if (!ok) {
+      clearBox(inputBox(document) ?? ready); // ERP vẫn hiện «đang gửi», người dùng có «Điền lại»
+      return;
+    }
+    await afterSend(it.text);
+    // tin vừa đi về ERP (đánh dấu đã gửi) khi cuộc này còn mở, rồi mới trả lại cuộc người dùng đang mở
+    await waitFor(() => readConvs(document, myId).find((c) => c.peer === it.peer_id && c.mine) ?? null, 4000);
+    collect();
+    await flush();
+  } finally {
+    if (moved && before && !touched()) await openConv(before.peer, before.name).catch(() => false);
+    acting = false;
+  }
 }
 
 async function autoSend(it: ZaloWaiting, ledger: AutoLedger): Promise<void> {
@@ -566,37 +727,26 @@ async function autoSend(it: ZaloWaiting, ledger: AutoLedger): Promise<void> {
     if (had && !sameText(had, it.text)) return await giveUp('auto:draft'); // ô nhắn có chữ người dùng đang soạn: không đụng
     if (touched()) return await giveUp('auto:busy');
     if (!had) await putText(box, it.text);
-    if (!(await waitFor(() => sameText(boxText(box), it.text), 1500))) {
-      clearBox(box);
-      return await giveUp('auto:fill');
-    }
-    if (touched()) {
-      clearBox(box);
-      return await giveUp('auto:busy');
+    // chữ phải đúng MỘT bản, hai lần đọc liền nhau, ngay trước khi bấm Enter
+    const ready = await settled(it.text);
+    if (!ready || touched()) {
+      const now = inputBox(document);
+      if (now && boxText(now) && !had) clearBox(now);
+      return await giveUp(ready ? 'auto:busy' : 'auto:fill');
     }
     // ghi sổ TRƯỚC khi bấm Enter: dù sau đó ra sao, câu này không bao giờ được bấm Enter lần hai
-    const mineBefore = new Set(bubbles(document, 500).filter((b) => b.mine).map((b) => b.id ?? b.text));
+    const mineBefore = mineNow();
     ledger.sent.push(Date.now());
     ledger.done[key] = { at: Date.now(), r: 'auto:pressed' };
     await saveLedger(ledger);
-    const went = (): boolean => !boxText(box) || bubbles(document, 500).some((b) => b.mine && !mineBefore.has(b.id ?? b.text) && sameText(b.text, it.text));
-    box.focus();
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-    let ok = !!(await waitFor(went, 2500));
+    const ok = await press(ready, it.text, mineBefore);
     if (!ok) {
-      // Enter không làm tin đi: bấm nút Gửi của Zalo Web (một lần)
-      const btn = sendButton(document);
-      if (btn) {
-        btn.click();
-        ok = !!(await waitFor(went, 2500));
-      }
-    }
-    if (!ok) {
-      clearBox(box);
+      clearBox(inputBox(document) ?? ready);
       ledger.done[key] = { at: Date.now(), r: 'auto:stuck' };
       await saveLedger(ledger);
       return;
     }
+    await afterSend(it.text);
     ledger.done[key] = { at: Date.now(), r: 'auto:sent' };
     await saveLedger(ledger);
     toast(`Locaith AI đã tự trả lời ${it.peer_name || 'tin nhắn'} («Trả lời tự động» đang bật trong ERP).`);
@@ -631,7 +781,7 @@ async function tick(): Promise<void> {
     }
     if (!account) account = await hello();
     else if (Date.now() - helloAt > HEARTBEAT_MS) void hello(); // giữ «đang trực tuyến» ở ERP; lỗi tạm thời không làm dừng vòng đọc
-    health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind });
+    health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind, sync: account ? syncNote : null });
     if (!account) return;
     seen ??= await loadSeen();
     const convs = collect();
@@ -639,10 +789,23 @@ async function tick(): Promise<void> {
     await flush();
     saveSeen();
     await syncList();
-    if (!acting && account) await autoReply();
+    health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind, sync: syncNote });
+    if (!acting && account) await outgoing();
   } finally {
     busy = false;
+    if (kicked) {
+      kicked = false;
+      void Promise.resolve().then(() => tick());
+    }
   }
+}
+
+/** (0.7.31) Trang ERP vừa có câu «Gửi» (hay dịch vụ nền hẹn lại): hỏi ERP ngay, không chờ lần hỏi kế tiếp. */
+let kicked = false;
+function kick(): void {
+  pollAt = 0;
+  if (busy) kicked = true;
+  else void tick();
 }
 
 // ── khởi động ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -678,6 +841,11 @@ function start(): void {
     if (!current() || sender.id !== chrome.runtime.id || !m || typeof m.type !== 'string') return;
     if (m.type === 'lc-zalo-alive') {
       reply({ alive: true, ready: !!document.querySelector(SEL.list) });
+      return;
+    }
+    if (m.type === 'lc-zalo-kick') {
+      kick();
+      reply({ ok: true });
       return;
     }
     if (m.type === 'lc-zalo-fill') {

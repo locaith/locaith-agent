@@ -8,6 +8,8 @@
  * (0.7.30) Thêm: danh sách cuộc trò chuyện về ERP như Zalo hiện (cả nhóm, ảnh, nhãn giờ, số chưa đọc, thứ tự; không gửi khi đang tìm); mở một cuộc thì
  * các tin chữ đang hiện về ERP làm lịch sử (không với nhóm); «Trả lời tự động»: chỉ câu `auto` cho một người vừa nhắn, chờ rồi hỏi lại ERP, gửi một lần
  * khi Zalo Web để không, giãn cách giữa hai lần, không gửi khi người dùng đang dùng / đã tự trả lời / vừa huỷ trong ERP; Enter không ăn thì bấm nút Gửi.
+ * (0.7.31) Bấm «Gửi» trong ERP: câu `send` đi ngay (ERP gõ cửa), trong tab Zalo Web ở nền, cả vào nhóm; không đè chữ soạn dở; chờ người dùng ngừng
+ * gõ khi tab đang hiện; ping cho trang ERP biết danh sách về tới đâu (`zalo.sync`).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -330,7 +332,7 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
       ]);
     });
 
-    type Fx = { zIncoming: (a: string, b: string, c: string) => void; zMsgs: (id: string) => { me: boolean; text: string | null }[]; enters: number; buttonClicks: number; sentLog: { peer: string; text: string; at: number }[]; trustedOnly: boolean };
+    type Fx = { zIncoming: (a: string, b: string, c: string) => void; zMsgs: (id: string) => { me: boolean; text: string | null }[]; enters: number; buttonClicks: number; sentLog: { peer: string; text: string; at: number }[]; trustedOnly: boolean; slowPaste: number };
     /** chạy `f(window)` trong trang mô phỏng (f chỉ dùng tham số của nó) */
     const fx = <T>(f: (w: Fx) => T) => zalo.evaluate(`(${f.toString()})(window)`) as Promise<T>;
     const incoming = (id: string, name: string, text: string) =>
@@ -418,6 +420,128 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
       expect((await fx((w) => w.buttonClicks)) - clicks0).toBe(1);
       await fx((w) => void (w.trustedOnly = false));
       await until(() => erp.waiting.length === 0);
+    }, 60_000);
+
+    it('(0.7.31) ping cho trang ERP biết danh sách về tới đâu: đang đồng bộ thì «ok» kèm số dòng; ô tìm có chữ thì «waiting / search»', async () => {
+      const ok = await until(async () => {
+        const s = (await ext({ type: 'locaith.ping' })).zalo;
+        return s.sync?.state === 'ok' ? s : null;
+      });
+      expect(ok.sync).toMatchObject({ state: 'ok', rows: 6 });
+      expect(ok.features).toEqual(expect.arrayContaining(['send', 'kick']));
+      await zalo.evaluate(() => {
+        const s = document.getElementById('contact-search-input') as HTMLInputElement;
+        s.value = 'Lan';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await until(async () => (await ext({ type: 'locaith.ping' })).zalo.sync?.reason === 'search');
+      await zalo.evaluate(() => {
+        const s = document.getElementById('contact-search-input') as HTMLInputElement;
+        s.value = '';
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await until(async () => (await ext({ type: 'locaith.ping' })).zalo.sync?.state === 'ok');
+    });
+
+    it('(0.7.31) bấm «Gửi» trong ERP: ERP gõ cửa, tin đi ngay trong tab Zalo Web ở nền (không đưa tab lên), cả vào nhóm, cách nhau giãn cách; tiếng vọng đánh dấu đã gửi; mở lại cuộc đang xem', async () => {
+      await erpPage.bringToFront();
+      const vis0 = await zalo.evaluate(() => document.visibilityState);
+      const log0 = (await sentLog()).length;
+      erp.waiting.push(
+        { id: 920, peer_id: '1234567890123456', peer_name: 'Chị Lan Demo', text: 'Dạ em gửi chị báo giá ạ', auto: false, group: false, send: true },
+        { id: 921, peer_id: 'g99887766', peer_name: 'Nhóm Bạn Bè', text: 'Chiều nay em gửi tài liệu nhé', auto: false, group: true, send: true },
+      );
+      expect(await ext({ type: 'locaith.zalo.kick' })).toEqual({ ok: true, tabs: 1 });
+      await until(async () => (await sentLog()).length >= log0 + 2, 30_000);
+      const log = (await sentLog()).slice(log0);
+      expect(log.map((x) => [x.peer, x.text])).toEqual([
+        ['1234567890123456', 'Dạ em gửi chị báo giá ạ'],
+        ['g99887766', 'Chiều nay em gửi tài liệu nhé'],
+      ]);
+      expect(log[1].at - log[0].at).toBeGreaterThanOrEqual(1400);
+      await until(() => erp.waiting.length === 0);
+      expect(erp.inbound.find((i) => i.text === 'Chiều nay em gửi tài liệu nhé' && i.mine)).toMatchObject({ peer_id: 'g99887766', group: true });
+      expect(await zalo.evaluate(() => document.visibilityState)).toBe(vis0);
+      expect(await zalo.$eval('[anim-data-id="g99887766"] .conv-item', (el) => el.classList.contains('selected'))).toBe(true);
+    }, 60_000);
+
+    it('(0.7.31) «Gửi» không đè chữ soạn dở: ô nhắn của cuộc đó còn chữ thì chờ (chữ giữ nguyên); người dùng xoá chữ đó thì tin đi', async () => {
+      const log0 = (await sentLog()).length;
+      erp.waiting.push({ id: 922, peer_id: '2234567890123456', peer_name: 'Anh Minh Demo', text: 'Dạ em gửi anh hồ sơ', auto: false, group: false, send: true });
+      await ext({ type: 'locaith.zalo.kick' });
+      await new Promise((r) => setTimeout(r, 4000));
+      expect((await sentLog()).slice(log0)).toEqual([]);
+      expect(await zalo.evaluate(() => (window as unknown as { zDraft: (id: string) => string }).zDraft('2234567890123456'))).toBe('Chào anh Minh');
+      await zalo.evaluate(() => (window as unknown as { zSetDraft: (id: string, t: string) => void }).zSetDraft('2234567890123456', ''));
+      await until(async () => (await sentLog()).length > log0, 30_000);
+      expect((await sentLog()).slice(log0).map((x) => x.text)).toEqual(['Dạ em gửi anh hồ sơ']);
+      await until(() => erp.waiting.length === 0);
+    }, 60_000);
+
+    it('(0.7.31) tab Zalo Web đang hiện và người dùng đang dùng (chuột thật): «Gửi» chờ họ ngừng rồi mới đi', async () => {
+      await zalo.bringToFront();
+      const visible = (await zalo.evaluate(() => document.visibilityState)) === 'visible';
+      const log0 = (await sentLog()).length;
+      erp.waiting.push({ id: 923, peer_id: '3234567890123456', peer_name: 'Cô Hoa Demo', text: 'Dạ em gửi cô mẫu mới', auto: false, group: false, send: true });
+      await ext({ type: 'locaith.zalo.kick' });
+      if (visible) {
+        for (let i = 0; i < 10; i++) {
+          await zalo.mouse.move(320 + (i % 2) * 30, 260 + i * 12);
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        expect((await sentLog()).length).toBe(log0);
+      }
+      await until(async () => (await sentLog()).length > log0, 30_000);
+      expect((await sentLog()).slice(log0).map((x) => x.text)).toEqual(['Dạ em gửi cô mẫu mới']);
+      await until(() => erp.waiting.length === 0);
+    }, 60_000);
+
+    const box = () => zalo.$eval('#richInput', (el) => (el as HTMLElement).innerText.trim());
+
+    it('(0.7.31) trình soạn nhận lệnh dán nhưng chèn TRỄ (800 ms), tab đang hiện: «Gửi» đi đúng MỘT bản chữ (0.7.30 ra «XX»), ô nhắn trống sau khi gửi', async () => {
+      await zalo.bringToFront();
+      await fx((w) => void (w.slowPaste = 800));
+      const log0 = (await sentLog()).length;
+      const text = 'Dạ em xác nhận đơn ạ';
+      erp.waiting.push({ id: 930, peer_id: '1234567890123456', peer_name: 'Chị Lan Demo', text, auto: false, group: false, send: true });
+      await ext({ type: 'locaith.zalo.kick' });
+      await until(async () => (await sentLog()).length > log0, 30_000);
+      await new Promise((r) => setTimeout(r, 2500));
+      expect((await sentLog()).slice(log0).map((x) => x.text)).toEqual([text]);
+      expect(await fx((w) => w.zMsgs('1234567890123456').filter((m) => m.me).at(-1))).toEqual({ me: true, text });
+      expect(await box()).toBe('');
+      await fx((w) => void (w.slowPaste = 0));
+      await until(() => erp.waiting.length === 0);
+    }, 60_000);
+
+    it('(0.7.31) chèn TRỄ khi tab Zalo Web đang ẨN (khung hình chỉ chạy khi tab hiện lại): đi đúng MỘT bản, và khi tab hiện lại ô nhắn vẫn trống', async () => {
+      await erpPage.bringToFront();
+      const hidden = (await zalo.evaluate(() => document.visibilityState)) === 'hidden';
+      await fx((w) => void (w.slowPaste = 800));
+      const log0 = (await sentLog()).length;
+      const text = 'Dạ em gửi cô hoá đơn ạ';
+      erp.waiting.push({ id: 931, peer_id: '3234567890123456', peer_name: 'Cô Hoa Demo', text, auto: false, group: false, send: true });
+      await ext({ type: 'locaith.zalo.kick' });
+      await until(async () => (await sentLog()).length > log0, 30_000);
+      expect((await sentLog()).slice(log0).map((x) => x.text)).toEqual([text]);
+      await zalo.bringToFront();
+      await new Promise((r) => setTimeout(r, 2000));
+      expect(await box()).toBe('');
+      await fx((w) => void (w.slowPaste = 0));
+      await until(() => erp.waiting.length === 0);
+      if (!hidden) console.warn('(trình duyệt chạy thử không ẩn tab nền: bài này chỉ kiểm được đường tab hiện)');
+    }, 60_000);
+
+    it('(0.7.31) «Điền lại» với trình soạn chèn trễ: ô nhắn có đúng MỘT bản chữ', async () => {
+      await zalo.evaluate(() => (window as unknown as { zSetDraft: (id: string, t: string) => void }).zSetDraft('2234567890123456', ''));
+      await fx((w) => void (w.slowPaste = 800));
+      await erpPage.bringToFront();
+      const text = 'Dạ anh xem giúp em hợp đồng';
+      expect(await ext({ type: 'locaith.zalo.fill', peer_id: '2234567890123456', peer_name: 'Anh Minh Demo', text })).toEqual({ ok: true });
+      await new Promise((r) => setTimeout(r, 1500));
+      expect(await box()).toBe(text);
+      await fx((w) => void (w.slowPaste = 0));
+      await zalo.evaluate(() => (window as unknown as { zSetDraft: (id: string, t: string) => void }).zSetDraft('2234567890123456', ''));
     }, 60_000);
 
     it('ERP gỡ kết nối (401): tiện ích xoá token, gỡ mã trong trang, báo «chưa nối»', async () => {

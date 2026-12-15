@@ -224,6 +224,9 @@ describe('bộ kiểm BẮT được từng lỗi của sự cố 0.6.27', () =>
     // phím Enter / nút Gửi mà thiếu một chốt của «Trả lời tự động» (vd chốt «chỉ trả lời», hay chốt nhóm)
     rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('auto:answered').join('auto:x'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
     rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('auto:group').join('auto:x'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    // (0.7.31) đường «Gửi» người dùng bấm trong ERP: thiếu chốt «không đè chữ soạn dở» hay «ghi sổ trước khi bấm» thì không qua
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('send:draft').join('send:x'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('send:pressed').join('send:y'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
     rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('isTrusted').join('trusted'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
     rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s + ';document.forms[0]?.requestSubmit();')), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
     rejects(mutated((d) => edit(d, 'background.js', (s) => s.split('/conversations').join('/khac'))), /dịch vụ nền có đường danh sách cuộc trò chuyện/);

@@ -1,7 +1,8 @@
 /**
  * Dịch vụ nền của «Zalo cá nhân qua Zalo Web» (xem protocol.ts). Ba việc:
  *  1. nhận tin của trang ERP (`externally_connectable`, CHỈ ERP_ORIGINS): `locaith.ping` (trạng thái), `locaith.zalo.link` (giữ token ERP cấp, mở trang
- *     xin phép), `locaith.zalo.fill` (mở Zalo Web, nhờ mã trong trang điền câu trả lời đã duyệt — KHÔNG gửi);
+ *     xin phép), `locaith.zalo.fill` (mở Zalo Web, nhờ mã trong trang điền câu trả lời đã duyệt — KHÔNG gửi), (0.7.31) `locaith.zalo.kick` (người dùng
+ *     vừa bấm «Gửi» trong ERP: gõ cửa mã trong Zalo Web đang mở để nó hỏi ERP ngay — KHÔNG đưa tab Zalo Web lên, không mang chữ hay người nhận);
  *  2. đăng ký mã chạy trong chat.zalo.me (zalo-content.js) — chỉ khi người dùng đã đồng ý ở trang zalo-connect.html (bản đồng ý ZALO_CONSENT_V) VÀ Chrome
  *     đã cấp quyền chat.zalo.me;
  *  3. chuyển những gì mã trong trang đọc được về ERP bằng token đó (ERP trả 401 = kết nối đã bị gỡ: xoá token, gỡ mã trong trang, ngừng ngay):
@@ -25,10 +26,12 @@ import {
   ZALO_ORIGIN,
   ZALO_SCRIPT_FILE,
   ZALO_SCRIPT_ID,
+  SYNC_REASONS,
   type ZaloConv,
   type ZaloHealth,
   type ZaloItem,
   type ZaloLink,
+  type ZaloSync,
   type ZaloWaiting,
 } from './protocol';
 
@@ -147,6 +150,10 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
         account: l?.account?.name ?? null,
         error: l?.error ?? null,
         health: l ? health : null,
+        // (0.7.31) danh sách cuộc trò chuyện về ERP tới đâu (trang ERP hiện «Chưa đồng bộ danh sách vì …»)
+        sync: l ? (health?.sync ?? null) : null,
+        // việc bản này làm được: trang ERP chỉ dựa vào «Gửi» trực tiếp khi có `send` (bản cũ hơn: dùng «Điền»)
+        features: ['conversations', 'history', 'auto', 'send', 'kick'],
       },
     };
   }
@@ -210,7 +217,16 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
     const origin = String(sender.origin ?? '');
     // Chỉ trang ERP: tin từ trang khác bị bỏ qua (trang gửi nhận lỗi «không có ai trả lời» của Chrome).
     if (!erpOriginOk(origin, opts.testBuild)) return;
-    const run = m.type === 'locaith.ping' ? ping(origin) : m.type === 'locaith.zalo.link' ? link(m, origin) : m.type === 'locaith.zalo.fill' ? fill(m, origin) : null;
+    const run =
+      m.type === 'locaith.ping'
+        ? ping(origin)
+        : m.type === 'locaith.zalo.link'
+          ? link(m, origin)
+          : m.type === 'locaith.zalo.fill'
+            ? fill(m, origin)
+            : m.type === 'locaith.zalo.kick'
+              ? kick(origin)
+              : null;
     if (!run) return;
     run.then(reply, () => reply({ ok: false, error: 'Tiện ích gặp lỗi, thử lại.' }));
     return true;
@@ -300,11 +316,13 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
     if (!items.length) return { ok: true, kept: 0 };
     const r = await erp(`/zalo/personal/${l.account.id}/conversations`, { items, full: m.full !== false }, true);
     if (r.status === 404) return zaloError(r.data) ? dropAccount() : { ok: false, error: 'missing' };
-    return { ok: r.ok, kept: (r.data as { kept?: number } | null)?.kept ?? 0 };
+    if (!r.ok) return { ok: false, error: 'http', status: r.status };
+    return { ok: true, kept: (r.data as { kept?: number } | null)?.kept ?? 0 };
   }
 
-  /** (0.7.30) Câu ERP đã duyệt còn chờ gửi. Mã trong trang CHỈ nhận câu `auto` (người dùng bật «Trả lời tự động») gửi cho MỘT NGƯỜI — câu thường vẫn chờ
-   *  người dùng bấm «Điền» ở ERP rồi tự Enter; câu của nhóm không bao giờ tới mã trong trang. */
+  /** (0.7.30) Câu ERP đã duyệt còn chờ gửi. Mã trong trang CHỈ nhận: câu `auto` (người dùng bật «Trả lời tự động») gửi cho MỘT NGƯỜI — câu `auto`
+   *  của nhóm không bao giờ tới; và (0.7.31) câu `send` (người dùng tự bấm «Gửi» trong ERP) cho một người hay một nhóm. Câu khác vẫn chờ người dùng
+   *  bấm «Điền lại» ở ERP rồi tự Enter. */
   async function waiting(): Promise<unknown> {
     const l = await getLink();
     if (!l?.account) return { ok: false, error: 'account' };
@@ -319,18 +337,60 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
         peer_id: str(x?.peer_id, 96),
         peer_name: str(x?.peer_name, 190),
         text: typeof x?.text === 'string' ? x.text.slice(0, MAX_TEXT) : '',
-        auto: x?.auto === true,
+        auto: x?.auto === true && x?.send !== true,
         group: x?.group === true,
+        send: x?.send === true,
       };
-      if (it.id > 0 && it.auto && !it.group && isPersonId(it.peer_id) && it.text.trim()) items.push(it);
+      const at = str(x?.at, 40);
+      if (at && !Number.isNaN(Date.parse(at))) it.at = at;
+      if (!(it.id > 0) || !it.text.trim()) continue;
+      if (it.send ? isPersonId(it.peer_id) || isGroupId(it.peer_id) : it.auto && !it.group && isPersonId(it.peer_id)) items.push(it);
     }
     return { ok: true, items };
+  }
+
+  /** (0.7.31) Trang ERP vừa có câu «Gửi»: gõ cửa mã trong mọi tab Zalo Web đang mở (không đưa tab nào lên, không mở tab mới). */
+  async function kick(origin: string): Promise<unknown> {
+    const l = await getLink();
+    if (!l || l.origin !== origin) return { ok: false, error: 'Tiện ích chưa nối với ERP này. Bấm «Kết nối Zalo cá nhân».' };
+    if (!(await ensureScript())) return { ok: false, error: 'Chưa cho phép tiện ích đọc Zalo Web.' };
+    const tabs = await zaloTabs();
+    if (!tabs.length) return { ok: false, error: 'closed', tabs: 0 };
+    let reached = 0;
+    for (const t of tabs) {
+      if (t.id === undefined) continue;
+      const state = await alive(t.id, opts.aliveMs !== undefined ? Math.min(opts.aliveMs, 3000) : 3000);
+      if (!state?.alive) continue;
+      const r = (await chrome.tabs.sendMessage(t.id, { type: 'lc-zalo-kick' }).catch(() => null)) as { ok?: boolean } | null;
+      if (r?.ok) reached++;
+    }
+    return reached ? { ok: true, tabs: reached } : { ok: false, error: 'not-ready', tabs: 0 };
+  }
+
+  /** (0.7.31) Mã trong Zalo Web nhờ gõ cửa lại sau `ms` (bộ hẹn giờ của tab nằm nền bị Chrome hãm; của dịch vụ nền thì không). */
+  function later(m: Msg, tabId: number | undefined): unknown {
+    const ms = typeof m.ms === 'number' && Number.isFinite(m.ms) ? Math.max(500, Math.min(30_000, m.ms)) : 3000;
+    if (tabId === undefined) return { ok: false };
+    setTimeout(() => void chrome.tabs.sendMessage(tabId, { type: 'lc-zalo-kick' }).catch(() => undefined), ms);
+    return { ok: true };
   }
 
   async function saveHealth(m: Msg): Promise<unknown> {
     const h = (m.health ?? {}) as Partial<ZaloHealth>;
     if (!['login', 'reading', 'changed'].includes(String(h.state))) return { ok: false };
     const clean: ZaloHealth = { at: Date.now(), state: h.state as ZaloHealth['state'], list: h.list === true, input: h.input === true, me: h.me === 'uid' || h.me === 'name' ? h.me : null };
+    // (0.7.31) danh sách về ERP tới đâu: chỉ trạng thái, lý do và số đếm
+    const sy = h.sync as Partial<ZaloSync> | null | undefined;
+    if (sy && ['ok', 'waiting', 'error'].includes(String(sy.state))) {
+      const num = (v: unknown, max: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : undefined);
+      const sync: ZaloSync = { state: sy.state as ZaloSync['state'], at: Date.now() };
+      if (SYNC_REASONS.includes(String(sy.reason))) sync.reason = sy.reason as ZaloSync['reason'];
+      for (const [k, max] of [['rows', 10_000], ['top', 1_000_000], ['status', 999]] as const) {
+        const v = num(sy[k], max);
+        if (v !== undefined) sync[k] = v;
+      }
+      clean.sync = sync;
+    }
     await local.set({ [ZALO_HEALTH]: clean });
     return { ok: true };
   }
@@ -356,6 +416,7 @@ export function installZalo(opts: ZaloSwOptions): ZaloSw {
       else if (m.type === 'lc-zalo-inbound') run = inbound(m);
       else if (m.type === 'lc-zalo-convs') run = conversations(m);
       else if (m.type === 'lc-zalo-waiting') run = waiting();
+      else if (m.type === 'lc-zalo-later') run = Promise.resolve(later(m, sender.tab?.id));
       else if (m.type === 'lc-zalo-health') run = saveHealth(m);
     } else if (fromConnect) {
       if (m.type === 'lc-zalo-info') run = getLink().then((l) => ({ company: l?.company ?? '' }));

@@ -233,16 +233,29 @@ export function listConvs(doc: Document, me: string | null = null, max = MAX_CON
 /** Ô tìm của Zalo Web đang có chữ: danh sách đang là kết quả tìm, không phải danh sách cuộc trò chuyện. */
 export const searching = (doc: Document): boolean => !!doc.querySelector<HTMLInputElement>(SEL.search)?.value?.trim();
 
-/** Danh sách đang ở trên cùng (không cuộn xuống): khi cuộn, Zalo Web có thể bỏ các dòng phía trên ra khỏi trang, thứ tự đọc được sẽ sai. */
-export function listAtTop(doc: Document): boolean {
+/**
+ * Danh sách đã cuộn xuống bao nhiêu (px): khi cuộn, Zalo Web có thể bỏ các dòng phía trên ra khỏi trang, thứ tự đọc được sẽ sai. Chỉ tính khung
+ * CUỘN ĐƯỢC THẬT (nội dung cao hơn khung, `overflow` auto / scroll) quanh danh sách: chính nó, vài lớp bọc ngoài, vài lớp đầu bên trong. Trang
+ * (html, body) cuộn thì không bỏ dòng nào: không tính. (0.7.30 tính cả khung không cuộn được, và ngưỡng 40 px — nghi là lý do danh sách chưa về ERP.)
+ */
+export function listScroll(doc: Document): number {
   const list = doc.querySelector(SEL.list);
-  if (!list) return false;
-  // khung cuộn của danh sách: chính nó, vài lớp bọc ngoài, vài lớp đầu bên trong. Trang (html, body) cuộn thì không bỏ dòng nào: không tính.
+  if (!list) return 0;
   const near: Element[] = [];
   for (let el: Element | null = list, i = 0; el && el !== doc.body && el !== doc.documentElement && i < 6; el = el.parentElement, i++) near.push(el);
   for (const a of Array.from(list.children).slice(0, 3)) near.push(a, ...Array.from(a.children).slice(0, 3));
-  return near.every((el) => (el as HTMLElement).scrollTop <= 40);
+  let top = 0;
+  for (const el of near) {
+    const h = el as HTMLElement;
+    if (h.scrollTop <= 0 || h.scrollHeight <= h.clientHeight + 2) continue;
+    const oy = doc.defaultView?.getComputedStyle(h).overflowY ?? '';
+    if (oy === 'visible' || oy === 'hidden' || oy === 'clip') continue;
+    top = Math.max(top, h.scrollTop);
+  }
+  return top;
 }
+/** Danh sách ở trên cùng (sai số vài px). */
+export const listAtTop = (doc: Document): boolean => listScroll(doc) <= 8;
 
 /** Mã tin của Zalo (chữ số trong id của bong bóng, vd `bb_msg_id_1734…`). */
 export const msgIdOf = (b: Element, t?: Element | null): string | null => /(\d{6,})/.exec(b.id || t?.closest('[id]')?.id || '')?.[1] ?? null;

@@ -243,7 +243,8 @@ export function verifyBrowserPackage(dir, opts = {}) {
     const content = files.includes('zalo-content.js') ? unescape(text('zalo-content.js')) : '';
     const sends = /["']Enter["']|keyCode\s*[:=]\s*13|which\s*[:=]\s*13|btn_SentMsg_Send/.test(content);
     // Đường tự gửi duy nhất là «Trả lời tự động»: có phím Enter / nút Gửi thì phải có đủ dấu của các chốt (xem src/browser/zalo/content.ts, protocol.ts autoGate).
-    const guards = ['lc-zalo-waiting', 'auto:group', 'auto:official', 'auto:hour', 'auto:gap', 'auto:idle', 'auto:answered', 'auto:pressed', 'isTrusted'];
+    // (0.7.31) đường «Gửi» người dùng tự bấm trong ERP: không đè chữ soạn dở, ghi sổ trước khi bấm, giãn cách
+    const guards = ['lc-zalo-waiting', 'auto:group', 'auto:official', 'auto:hour', 'auto:gap', 'auto:idle', 'auto:answered', 'auto:pressed', 'send:draft', 'send:pressed', 'send:gap', 'isTrusted'];
     check(
       !!content && !/requestSubmit|\.submit\(/.test(content) && (!sends || guards.every((g) => content.includes(g))),
       'mã chạy trong Zalo Web chỉ tự gửi qua «Trả lời tự động» có đủ chốt (nhóm, giới hạn giờ, giãn cách, Zalo Web để không, chỉ trả lời, một lần Enter)',
