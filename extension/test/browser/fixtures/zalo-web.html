@@ -13,7 +13,8 @@
 <body>
 <!--
   MÔ PHỎNG cấu trúc Zalo Web cho kiểm thử tiện ích (tên lớp / id như mã của Zalo Web 12/2026 — xem src/browser/zalo/dom.ts). Không phải mã của Zalo.
-  Điều khiển từ test (thế giới chính của trang): zLogin(), zIncoming(mã, tên, chữ), zTyping(mã, bật), zMine() (= người dùng bấm Enter), window.enters.
+  Điều khiển từ test (thế giới chính của trang): zLogin(), zIncoming(mã, tên, chữ), zTyping(mã, bật), zMine() (= người dùng bấm Enter), zOrder(), zMsgs(mã),
+  window.enters (số lần phím Enter), window.buttonClicks (số lần bấm nút Gửi), window.sentLog (tin đã gửi), window.trustedOnly (bỏ qua phím Enter giả).
 -->
 <div id="qr">Quét mã QR để đăng nhập</div>
 <template id="appTpl">
@@ -25,21 +26,32 @@
   <section>
     <div id="header"><div class="header-title"></div></div>
     <div id="messageViewContainer"></div>
-    <div id="chat-box-input-container-id" class="chat-box-input-container"><div id="richInput" contenteditable="true"></div></div>
+    <div id="chat-box-input-container-id" class="chat-box-input-container"><div id="richInput" contenteditable="true"></div><div data-id="btn_SentMsg_Send" class="send-btn">GỬI</div></div>
   </section>
 </template>
 <script>
   // tài khoản của chính mình nằm trong tên cơ sở dữ liệu (cách tiện ích nhận ra tài khoản)
   indexedDB.open('zdb_6827393651837372474_main');
   window.enters = 0;
+  window.buttonClicks = 0;
+  window.sentLog = [];
+  window.trustedOnly = false;
   let nextMsg = 700000100;
   let openId = null;
   const convs = [
-    { id: '1234567890123456', name: 'Chị Lan Demo', preview: 'Chào em', unread: false, msgs: [{ id: 700000001, me: false, text: 'Chào em' }] },
-    { id: 'g99887766', name: 'Nhóm Bạn Bè', preview: 'Anh A: alo', unread: true, msgs: [] },
-    { id: '2234567890123456', name: 'Anh Minh Demo', preview: 'Bạn: Ok anh', unread: false, msgs: [{ id: 700000002, me: true, text: 'Ok anh' }] },
-    // tin CHƯA ĐỌC từ trước khi nối: không được đưa về ERP (lần đầu chỉ ghi mốc)
-    { id: '3234567890123456', name: 'Cô Hoa Demo', preview: 'Hôm qua cô nhắn rồi đó', unread: true, msgs: [{ id: 700000003, me: false, text: 'Hôm qua cô nhắn rồi đó' }] },
+    { id: '1234567890123456', name: 'Chị Lan Demo', preview: 'Chào em', unread: 0, time: '5 phút', msgs: [{ id: 700000001, me: false, text: 'Chào em' }] },
+    // nhóm: ảnh ghép hai thành viên (không có ảnh nhóm riêng), 3 tin chưa đọc; tên người viết đứng trước khối tin của người đó
+    { id: 'g99887766', name: 'Nhóm Bạn Bè', preview: 'Anh A: alo', unread: 3, time: '10 phút', avatars: ['g1', 'g2'], day: '09:30 Hôm qua', msgs: [{ id: 700000009, me: false, sender: 'Anh A', text: 'alo' }] },
+    { id: '2234567890123456', name: 'Anh Minh Demo', preview: 'Bạn: Ok anh', unread: 0, time: 'Hôm qua', msgs: [{ id: 700000002, me: true, text: 'Ok anh' }] },
+    // tin CHƯA ĐỌC từ trước khi nối: không được đưa về ERP (lần đầu chỉ ghi mốc); dấu chưa đọc không có số; một ảnh (không phải tin chữ)
+    { id: '3234567890123456', name: 'Cô Hoa Demo', preview: 'Hôm qua cô nhắn rồi đó', unread: 0, dot: true, time: '14/12', day: '14:05 14/12/2026', msgs: [
+      { id: 700000005, me: true, text: 'Dạ cô cần gì ạ' },
+      { id: 700000006, me: false, image: true },
+      { id: 700000003, me: false, text: 'Hôm qua cô nhắn rồi đó', time: '14:07' },
+    ] },
+    // tài khoản chính thức (dấu xác thực cạnh tên) và cuộc với chính mình (mã = mã tài khoản của mình)
+    { id: '4234567890123456', name: 'Zalo Official Account', verified: true, preview: 'Chào mừng bạn đến với Zalo', unread: 0, time: '13/12', msgs: [{ id: 700000011, me: false, text: 'Chào mừng bạn đến với Zalo' }] },
+    { id: '6827393651837372474', name: 'Cloud của tôi', preview: 'Bạn: ghi chú họp', unread: 0, time: '12/12', msgs: [{ id: 700000012, me: true, text: 'ghi chú họp' }] },
   ];
   // như Zalo Web thật: giao diện sau đăng nhập chỉ có khi đã đăng nhập
   let list, search, view, input;
@@ -54,10 +66,19 @@
       row.setAttribute('anim-data-id', c.id);
       const el = document.createElement('div');
       el.className = 'msg-item conv-item conv-rel ' + (c.id === openId ? 'selected' : '');
-      el.innerHTML = '<div class="conv-item__avatar"><img alt=""></div><div class="conv-item-title__name truncate"><span class="truncate"></span></div>'
-        + '<div class="conv-item-body"><div class="conv-item-body__main truncate"></div>' + (c.unread ? '<div class="conv-item-body__action"><div class="z-noti-badge --counter"></div></div>' : '') + '</div>';
-      el.querySelector('img').src = 'https://s120-ava-talk.zadn.vn/demo/' + c.id + '.jpg';
+      const unread = c.unread > 0 || c.dot;
+      el.innerHTML = '<div class="conv-item__avatar' + (c.avatars ? ' zavatar-group' : '') + '"></div><div class="conv-item-title"><div class="conv-item-title__name truncate"><span class="truncate"></span></div>'
+        + '<div class="conv-item-title__more"><div class="preview-time' + (unread ? ' --b' : '') + '"></div></div></div>'
+        + '<div class="conv-item-body"><div class="conv-item-body__main truncate"></div>' + (unread ? '<div class="conv-item-body__action"><div class="z-noti-badge ' + (c.dot ? '--dot' : '--counter') + '"></div></div>' : '') + '</div>';
+      for (const a of c.avatars || [c.id]) {
+        const img = document.createElement('img');
+        img.src = 'https://s120-ava-talk.zadn.vn/demo/' + a + '.jpg';
+        el.querySelector('.conv-item__avatar').appendChild(img);
+      }
+      el.querySelector('.preview-time').textContent = c.time || '';
+      if (c.unread > 0) el.querySelector('.z-noti-badge').textContent = c.unread > 5 ? '5+' : String(c.unread);
       el.querySelector('.conv-item-title__name .truncate').textContent = c.name;
+      if (c.verified) el.querySelector('.conv-item-title__name').insertAdjacentHTML('beforeend', '<i class="oa-verified-icon" title="Tài khoản chính thức"></i>');
       el.querySelector('.conv-item-body__main').textContent = c.typing ? 'Đang soạn tin' : c.preview;
       el.addEventListener('click', () => openConv(c.id));
       row.appendChild(el);
@@ -68,28 +89,59 @@
     view.textContent = '';
     const c = convs.find((x) => x.id === openId);
     document.querySelector('.header-title').textContent = c ? c.name : '';
+    if (c && c.day) {
+      const d = document.createElement('div');
+      d.className = 'chat-date';
+      d.textContent = c.day;
+      view.appendChild(d);
+    }
+    let lastSender = null;
     for (const m of c ? c.msgs : []) {
+      // nhóm: tên người viết đứng trước khối tin của người đó (tin liền nhau của cùng người không lặp tên)
+      if (!m.me && m.sender && m.sender !== lastSender) {
+        const n = document.createElement('div');
+        n.className = 'card-sender-name';
+        n.textContent = m.sender;
+        view.appendChild(n);
+      }
+      lastSender = m.me ? null : m.sender || null;
       const row = document.createElement('div');
       row.className = 'chat-item flx ' + (m.me ? 'me' : '');
       const b = document.createElement('div');
       b.id = 'bb_msg_id_' + m.id;
       b.className = 'chat-message chat-message-v2 ' + (m.me ? 'me' : '');
       b.setAttribute('data-component', 'bubble-message');
-      const t = document.createElement('div');
-      t.setAttribute('data-component', 'message-text-content');
-      t.innerText = m.text;
-      b.appendChild(t);
+      if (m.image) {
+        const img = document.createElement('img');
+        img.src = 'https://s120-ava-talk.zadn.vn/demo/photo.jpg';
+        b.appendChild(img);
+      } else {
+        const t = document.createElement('div');
+        t.setAttribute('data-component', 'message-text-content');
+        t.innerText = m.text;
+        b.appendChild(t);
+      }
+      if (m.time) {
+        const tm = document.createElement('span');
+        tm.className = 'card-send-time__sendTime';
+        tm.textContent = m.time;
+        b.appendChild(tm);
+      }
       row.appendChild(b);
       view.appendChild(row);
     }
   }
   function openConv(id) {
+    // như Zalo: mỗi cuộc giữ chữ đang soạn dở của nó
+    const prev = convs.find((x) => x.id === openId);
+    if (prev) prev.draft = input.innerHTML;
     openId = id;
     const c = convs.find((x) => x.id === id);
-    if (c) c.unread = false;
+    if (c) { c.unread = 0; c.dot = false; }
     search.value = '';
     renderList();
     renderView();
+    input.innerHTML = (c && c.draft) || '';
   }
   function wire() {
   search.addEventListener('input', renderList);
@@ -105,7 +157,18 @@
       input.appendChild(d);
     });
   });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { window.enters++; e.preventDefault(); } });
+  // như Zalo: Enter (không Shift) = gửi; window.trustedOnly = mô phỏng trình soạn bỏ qua phím giả (tiện ích phải dùng nút Gửi)
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    if (window.trustedOnly && !e.isTrusted) return;
+    window.enters++;
+    e.preventDefault();
+    if (input.innerText.trim()) window.zMine();
+  });
+  document.querySelector('[data-id="btn_SentMsg_Send"]').addEventListener('click', () => {
+    window.buttonClicks++;
+    if (input.innerText.trim()) window.zMine();
+  });
   }
   window.zLogin = () => {
     document.getElementById('qr').remove();
@@ -125,18 +188,26 @@
     if (!c) { c = { id, name, msgs: [] }; }
     else convs.splice(convs.indexOf(c), 1);
     convs.unshift(c);
-    c.msgs.push({ id: nextMsg++, me: false, text });
+    // nhóm: «Tên người viết: chữ» như dòng xem trước của Zalo; trong khung tin, tên đứng riêng
+    const by = id.startsWith('g') ? /^([^:]+):\s+([\s\S]+)$/.exec(text) : null;
+    c.msgs.push(by ? { id: nextMsg++, me: false, sender: by[1], text: by[2] } : { id: nextMsg++, me: false, text });
     c.preview = text;
-    c.unread = c.id !== openId;
+    c.time = 'Vừa xong';
+    c.unread = c.id !== openId ? (c.unread || 0) + 1 : 0;
     renderList();
     if (c.id === openId) renderView();
   };
+  window.zOrder = () => convs.map((c) => c.id);
+  window.zDraft = (id) => (id === openId ? input.innerText : ((convs.find((c) => c.id === id) || {}).draft ? (() => { const d = document.createElement('div'); d.innerHTML = convs.find((c) => c.id === id).draft; return d.textContent; })() : '')).trim();
+  window.zMsgs = (id) => (convs.find((c) => c.id === id) || { msgs: [] }).msgs.map((m) => ({ me: m.me, text: m.text || null }));
   window.zTyping = (id, on) => { const c = convs.find((x) => x.id === id); c.typing = on; renderList(); };
   window.zMine = () => {
     const c = convs.find((x) => x.id === openId);
     const text = input.innerText.replace(/\n$/, '');
     c.msgs.push({ id: nextMsg++, me: true, text });
     c.preview = 'Bạn: ' + text.replace(/\s+/g, ' ');
+    c.time = 'Vừa xong';
+    window.sentLog.push({ peer: c.id, text, at: Date.now() });
     input.textContent = '';
     convs.splice(convs.indexOf(c), 1);
     convs.unshift(c);

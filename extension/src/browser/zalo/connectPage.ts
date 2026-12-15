@@ -1,6 +1,7 @@
 /**
  * Trang xin phép «Zalo cá nhân qua Zalo Web» (zalo-connect.html), mở khi trang ERP nhờ tiện ích nối mà người dùng chưa đồng ý.
- * Nói rõ TRƯỚC khi có gì rời máy: đọc gì trên Zalo Web, gửi về đâu, ai thấy, tiện ích không làm gì; rồi xin quyền chat.zalo.me ngay trong cú bấm.
+ * Nói rõ TRƯỚC khi có gì rời máy: đọc gì trên Zalo Web, gửi về đâu, ai thấy, khi nào tiện ích tự gửi («Trả lời tự động», chỉ khi người dùng bật trong ERP)
+ * và tiện ích không làm gì; rồi xin quyền chat.zalo.me ngay trong cú bấm. (0.7.30) Câu chữ đổi thì nâng ZALO_CONSENT_V để người đã đồng ý bản cũ được hỏi lại.
  * Tham số: `company` (tên công ty trong ERP, chỉ để hiển thị).
  */
 
@@ -12,10 +13,10 @@ const vi = !/^en/i.test(navigator.language);
 const T = vi
   ? {
       title: company ? `Đưa Zalo cá nhân của bạn vào ERP của ${company}?` : 'Đưa Zalo cá nhân của bạn vào ERP?',
-      read: 'Tiện ích Locaith AI sẽ đọc Zalo Web (chat.zalo.me) mà bạn tự đăng nhập trên Chrome này: tên, ảnh đại diện và tin nhắn mới của những người nhắn cho bạn, và tin bạn gửi họ. Không đọc nhóm.',
-      where: 'Những tin đó được gửi về hộp thư Zalo của bạn trong ERP (vanhanh.locaith.com). Chỉ bạn thấy hộp thư này.',
-      send: 'Khi bạn duyệt một câu trả lời trong ERP, tiện ích điền nó vào ô nhắn của Zalo Web. Bạn đọc lại và tự bấm Enter mới gửi. Tiện ích không tự gửi, không gửi hàng loạt, không kết bạn, không đăng nhập hộ.',
-      risk: 'Zalo có thể hạn chế tài khoản dùng phần mềm bên ngoài. Tiện ích chỉ đọc trang bạn đang mở và điền chữ; tin nào gửi đi cũng do chính bạn bấm.',
+      read: 'Tiện ích Locaith AI sẽ đọc Zalo Web (chat.zalo.me) mà bạn tự đăng nhập trên Chrome này: danh sách cuộc trò chuyện của bạn, kể cả nhóm (tên, ảnh đại diện, dòng xem trước, nhãn giờ, số tin chưa đọc); tin nhắn mới trong các cuộc trò chuyện, kể cả nhóm (kèm tên người viết), và tin bạn gửi; và các tin chữ đang hiện khi bạn mở một cuộc trò chuyện. Tiện ích không tự mở cuộc nào chỉ để đọc.',
+      where: 'Những thứ đó được gửi về hộp thư Zalo của bạn trong ERP (vanhanh.locaith.com). Chỉ bạn thấy hộp thư này.',
+      send: 'Khi bạn duyệt một câu trả lời trong ERP, tiện ích điền nó vào ô nhắn của Zalo Web; bạn đọc lại và tự bấm Enter mới gửi. Chỉ khi bạn bật «Trả lời tự động» trong ERP (mặc định tắt), tiện ích mới tự gửi câu ERP soạn cho người vừa nhắn riêng cho bạn: không bao giờ vào nhóm hay tài khoản chính thức, không nhắn người chưa nhắn cho bạn, chờ 30 giây để bạn xem hoặc huỷ trong ERP, cách nhau ít nhất 30 giây, tối đa 20 tin một giờ, và chỉ lúc bạn không dùng Zalo Web. Tiện ích không gửi hàng loạt, không kết bạn, không đăng nhập hộ.',
+      risk: 'Zalo có thể hạn chế tài khoản dùng phần mềm bên ngoài, nhất là khi tự gửi. Để «Trả lời tự động» tắt thì mọi tin gửi đi đều do chính bạn bấm.',
       keep: 'Mã nối với ERP nằm trong bộ nhớ của tiện ích trên máy này, không mã hoá. Gỡ bất cứ lúc nào ở ERP › Tin nhắn Zalo, hoặc bỏ quyền chat.zalo.me của tiện ích trong Chrome.',
       allow: 'Đồng ý, cho phép đọc Zalo Web',
       deny: 'Không đồng ý',
@@ -25,10 +26,10 @@ const T = vi
     }
   : {
       title: company ? `Bring your personal Zalo into ${company}’s ERP?` : 'Bring your personal Zalo into the ERP?',
-      read: 'The Locaith AI extension will read the Zalo Web page (chat.zalo.me) you sign into yourself in this Chrome: names, profile pictures and new messages from people who write to you, and what you send them. Groups are not read.',
-      where: 'Those messages go to your Zalo inbox in the ERP (vanhanh.locaith.com). Only you see that inbox.',
-      send: 'When you approve a reply in the ERP, the extension puts it in Zalo Web’s message box. You read it and press Enter yourself. The extension never sends on its own, never sends in bulk, never adds friends and never signs in for you.',
-      risk: 'Zalo may limit accounts that use outside software. The extension only reads the page you have open and types text; every message that goes out is sent by you.',
+      read: 'The Locaith AI extension will read the Zalo Web page (chat.zalo.me) you sign into yourself in this Chrome: your list of conversations, groups included (names, profile pictures, preview lines, time labels, unread counts); new messages in your conversations, groups included (with the name of who wrote each), and what you send; and the text messages on screen when you open a conversation. The extension never opens a conversation just to read it.',
+      where: 'All of that goes to your Zalo inbox in the ERP (vanhanh.locaith.com). Only you see that inbox.',
+      send: 'When you approve a reply in the ERP, the extension puts it in Zalo Web’s message box; you read it and press Enter yourself. Only if you turn on “Auto-reply” in the ERP (off by default) does the extension send the ERP’s reply by itself, to someone who just wrote to you one-to-one: never into a group or to an official account, never to someone who has not written to you, after a 30-second wait in which you can review or cancel it in the ERP, at least 30 seconds apart, at most 20 an hour, and only while you are not using Zalo Web. The extension never sends in bulk, never adds friends and never signs in for you.',
+      risk: 'Zalo may limit accounts that use outside software, especially for sending by itself. With “Auto-reply” off, every message that goes out is sent by you.',
       keep: 'The key linking to the ERP is kept in the extension’s storage on this computer, not encrypted. Remove it any time in ERP › Zalo messages, or remove the extension’s access to chat.zalo.me in Chrome.',
       allow: 'Agree, allow reading Zalo Web',
       deny: 'Don’t agree',

@@ -213,14 +213,20 @@ describe('bộ kiểm BẮT được từng lỗi của sự cố 0.6.27', () =>
     rejects(mutated((d) => edit(d, 'background.js', (s) => s.split('onMessageExternal').join('onMessageGone'))), /dịch vụ nền nhận vé ghép đôi từ trang \/link/);
   });
 
-  it('(0.7.28) Zalo cá nhân: chỉ ERP được nói chuyện, phải có trang xin phép nói rõ, mã trong Zalo Web không tự gửi', () => {
+  it('(0.7.28) Zalo cá nhân: chỉ ERP được nói chuyện, phải có trang xin phép nói rõ; (0.7.30) chỉ tự gửi qua «Trả lời tự động» có đủ chốt', () => {
     rejects(mutated((d) => editManifest(d, (m) => m.externally_connectable.matches.push('https://*.locaith.com/*'))), /externally_connectable chỉ khớp/);
     rejects(mutated((d) => editManifest(d, (m) => (m.content_scripts = [{ matches: ['https://chat.zalo.me/*'], js: ['zalo-content.js'] }]))), /không khai mã chạy sẵn cho chat\.zalo\.me/);
     rejects(mutated((d) => fs.rmSync(path.join(d, 'zalo-connect.js'))), /có trang xin phép Zalo/);
     rejects(mutated((d) => edit(d, 'zalo-connect.js', (s) => s.split('vanhanh.locaith.com').join('may-chu-khac.example'))), /trang xin phép Zalo nói rõ/);
     rejects(mutated((d) => edit(d, 'zalo-connect.js', (s) => s.split('permissions.request').join('permissions.contains'))), /trang xin phép Zalo nói rõ/);
-    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s + ';document.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}));')), /không tự gửi/);
-    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s + ';document.querySelector("[data-id=btn_SentMsg_Send]")?.click();')), /không tự gửi/);
+    // trang xin phép không còn nói giới hạn tự gửi
+    rejects(mutated((d) => edit(d, 'zalo-connect.js', (s) => s.split('20 tin').join('200 tin'))), /nói rõ việc tự gửi/);
+    // phím Enter / nút Gửi mà thiếu một chốt của «Trả lời tự động» (vd chốt «chỉ trả lời», hay chốt nhóm)
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('auto:answered').join('auto:x'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('auto:group').join('auto:x'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s.split('isTrusted').join('trusted'))), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    rejects(mutated((d) => edit(d, 'zalo-content.js', (s) => s + ';document.forms[0]?.requestSubmit();')), /chỉ tự gửi qua «Trả lời tự động» có đủ chốt/);
+    rejects(mutated((d) => edit(d, 'background.js', (s) => s.split('/conversations').join('/khac'))), /dịch vụ nền có đường danh sách cuộc trò chuyện/);
     rejects(mutated((d) => edit(d, 'background.js', (s) => s.split('https://vanhanh.locaith.com').join('https://khac.example'))), /dịch vụ nền nhận tin Zalo chỉ từ trang ERP/);
   });
 

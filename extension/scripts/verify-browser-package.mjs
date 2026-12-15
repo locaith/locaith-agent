@@ -216,7 +216,8 @@ export function verifyBrowserPackage(dir, opts = {}) {
   }
 
   // ── (0.7.28) Zalo cá nhân qua Zalo Web (src/browser/zalo): chỉ trang ERP nói chuyện được với tiện ích; trước khi đọc chat.zalo.me phải có trang
-  //    xin phép nói rõ đọc gì / gửi đâu / không tự gửi; mã chạy trong Zalo Web KHÔNG BAO GIỜ tự gửi (không phát phím Enter, không bấm nút Gửi của Zalo).
+  //    xin phép nói rõ đọc gì / gửi đâu / khi nào tự gửi. (0.7.30) Mã trong Zalo Web chỉ tự gửi (phím Enter / nút Gửi của Zalo) qua đường «Trả lời
+  //    tự động» có đủ chốt; trang xin phép phải nói rõ đường đó (bật trong ERP, mặc định tắt, không bao giờ vào nhóm, tối đa 20 tin một giờ).
   {
     const bgFile = manifest.background?.service_worker;
     const bgCode = files.includes(bgFile) ? text(bgFile) : '';
@@ -234,11 +235,24 @@ export function verifyBrowserPackage(dir, opts = {}) {
       'trang xin phép Zalo nói rõ: đọc chat.zalo.me, gửi về vanhanh.locaith.com, người dùng tự bấm Enter, mã nối không mã hoá; xin quyền trong cú bấm',
       'thông báo dữ liệu phải có NGAY TRONG tiện ích trước khi tin nhắn rời máy',
     );
-    const content = files.includes('zalo-content.js') ? text('zalo-content.js') : '';
     check(
-      !!content && !/["']Enter["']|keyCode\s*[:=]\s*13|which\s*[:=]\s*13|btn_SentMsg_Send|requestSubmit|\.submit\(/.test(content),
-      'mã chạy trong Zalo Web không tự gửi (không phát phím Enter, không bấm nút Gửi)',
-      'người dùng phải tự bấm Enter — tiện ích chỉ điền',
+      /«Trả lời tự động»/.test(connectJs) && /mặc định tắt/.test(connectJs) && /không bao giờ vào nhóm/.test(connectJs) && /20 tin một giờ/.test(connectJs) && /kể cả nhóm/.test(connectJs),
+      'trang xin phép Zalo nói rõ việc tự gửi: chỉ khi bật «Trả lời tự động» trong ERP, mặc định tắt, không bao giờ vào nhóm, tối đa 20 tin một giờ; và đọc cả danh sách nhóm',
+      'người dùng phải biết trước khi đồng ý: tiện ích có thể tự gửi (khi họ bật), và danh sách cuộc trò chuyện (cả nhóm) về ERP',
+    );
+    const content = files.includes('zalo-content.js') ? unescape(text('zalo-content.js')) : '';
+    const sends = /["']Enter["']|keyCode\s*[:=]\s*13|which\s*[:=]\s*13|btn_SentMsg_Send/.test(content);
+    // Đường tự gửi duy nhất là «Trả lời tự động»: có phím Enter / nút Gửi thì phải có đủ dấu của các chốt (xem src/browser/zalo/content.ts, protocol.ts autoGate).
+    const guards = ['lc-zalo-waiting', 'auto:group', 'auto:official', 'auto:hour', 'auto:gap', 'auto:idle', 'auto:answered', 'auto:pressed', 'isTrusted'];
+    check(
+      !!content && !/requestSubmit|\.submit\(/.test(content) && (!sends || guards.every((g) => content.includes(g))),
+      'mã chạy trong Zalo Web chỉ tự gửi qua «Trả lời tự động» có đủ chốt (nhóm, giới hạn giờ, giãn cách, Zalo Web để không, chỉ trả lời, một lần Enter)',
+      `thiếu chốt: ${guards.filter((g) => !content.includes(g)).join(', ') || '(gửi form)'}`,
+    );
+    check(
+      /lc-zalo-waiting/.test(bgCode) && /\/waiting/.test(bgCode) && /lc-zalo-convs/.test(bgCode) && /\/conversations/.test(bgCode),
+      'dịch vụ nền có đường danh sách cuộc trò chuyện (/conversations) và câu chờ gửi (/waiting) của ERP',
+      'thiếu đường → ERP không có danh sách như Zalo, hoặc «Trả lời tự động» không chạy',
     );
   }
 

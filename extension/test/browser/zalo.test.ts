@@ -5,7 +5,21 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installZalo, ZALO_CONSENT } from '../../src/browser/zalo/zaloSw';
-import { apiFor, erpOriginOk, MAX_TEXT, ZALO_KEY } from '../../src/browser/zalo/protocol';
+import {
+  apiFor,
+  AUTO,
+  autoGate,
+  emptyLedger,
+  erpOriginOk,
+  isSelfName,
+  isSystemName,
+  MAX_TEXT,
+  readDayLabel,
+  tidyLedger,
+  unreadCount,
+  ZALO_CONSENT_V,
+  ZALO_KEY,
+} from '../../src/browser/zalo/protocol';
 
 const EXT = 'z'.repeat(32);
 const ERP = 'https://vanhanh.locaith.com';
@@ -254,5 +268,181 @@ describe('Zalo cá nhân qua Zalo Web: dịch vụ nền', () => {
     expect(await t.fromConnect({ type: 'lc-zalo-declined' })).toEqual({ ok: true });
     expect(t.local.m.has(ZALO_CONSENT)).toBe(false);
     expect(t.scripts).toEqual([]);
+  });
+
+  it('(0.7.30) đồng ý của bản cũ (v1: chưa nói danh sách nhóm, «Trả lời tự động») không đủ: gỡ mã trong trang, ERP thấy chưa được phép, phải đồng ý lại', async () => {
+    await t.fromErp(link);
+    await t.fromConnect({ type: 'lc-zalo-granted' });
+    expect(t.local.m.get(ZALO_CONSENT)).toMatchObject({ v: ZALO_CONSENT_V });
+    expect(t.scripts).toHaveLength(1);
+    t.local.m.set(ZALO_CONSENT, { v: 1, at: 1 }); // như người đã đồng ý ở 0.7.28 / 0.7.29
+    expect(await t.sw.ensureScript()).toBe(false);
+    expect(t.scripts).toEqual([]);
+    expect((await t.fromErp({ type: 'locaith.ping' })) as object).toMatchObject({ zalo: { linked: true, permission: false } });
+    expect(await t.fromZalo({ type: 'lc-zalo-state' })).toEqual({ linked: false });
+    expect(await t.fromConnect({ type: 'lc-zalo-granted' })).toEqual({ ok: true });
+    expect(t.scripts).toHaveLength(1);
+  });
+
+  async function ready(): Promise<void> {
+    await t.fromErp(link);
+    await t.fromConnect({ type: 'lc-zalo-granted' });
+    await t.fromZalo({ type: 'lc-zalo-hello', me: { external_id: '6827393651837372474' } });
+    t.log.fetches.length = 0;
+  }
+
+  it('(0.7.30) danh sách cuộc trò chuyện → /conversations: chỉ mã người / nhóm, ảnh chỉ https, chưa đọc 0..999, thứ tự đánh lại từ 0', async () => {
+    await ready();
+    t.erp.push({ status: 200, body: { kept: 3 } });
+    const r = await t.fromZalo({
+      type: 'lc-zalo-convs',
+      full: true,
+      items: [
+        { peer_id: '1234567890123456', name: 'Chị Lan', avatar: 'https://s120-ava-talk.zadn.vn/a.jpg', preview: 'Chào em', mine: false, unread: 2, time: '5 phút', group: false, order: 0 },
+        { peer_id: '-1000', name: 'Lời mời kết bạn', avatar: null, preview: '', mine: false, unread: 0, time: null, group: false, order: 1 },
+        { peer_id: 'g99887766', name: 'Nhóm Bạn Bè', avatar: 'http://khong-https.example/a.jpg', preview: 'Anh A: alo', mine: false, unread: 5000, time: 'Hôm qua', group: false, order: 2 },
+        { peer_id: '2234567890123456', name: 'Anh Minh', avatar: `https://s120-ava-talk.zadn.vn/${'x'.repeat(600)}.jpg`, preview: 'Ok anh', mine: true, unread: -3, time: '14/12', order: 3 },
+        { peer_id: '4234567890123456', name: 'Zalo Official Account', avatar: null, preview: 'Chào mừng', mine: false, unread: 1, time: '13/12', official: true, order: 4 },
+        { peer_id: '6827393651837372474', name: 'Cloud của tôi', avatar: null, preview: 'ghi chú', mine: true, unread: 0, time: '12/12', self: true, order: 5 },
+      ],
+    });
+    expect(r).toEqual({ ok: true, kept: 3 });
+    expect(t.log.fetches[0].url).toBe(`${ERP}/api/v1/zalo/personal/7/conversations`);
+    const body = JSON.parse(String(t.log.fetches[0].init.body));
+    expect(body.full).toBe(true);
+    const plain = { official: false, self: false };
+    expect(body.items).toEqual([
+      { peer_id: '1234567890123456', name: 'Chị Lan', avatar: 'https://s120-ava-talk.zadn.vn/a.jpg', preview: 'Chào em', mine: false, unread: 2, time: '5 phút', group: false, ...plain, order: 0 },
+      { peer_id: 'g99887766', name: 'Nhóm Bạn Bè', avatar: null, preview: 'Anh A: alo', mine: false, unread: 999, time: 'Hôm qua', group: true, ...plain, order: 1 },
+      { peer_id: '2234567890123456', name: 'Anh Minh', avatar: null, preview: 'Ok anh', mine: true, unread: 0, time: '14/12', group: false, ...plain, order: 2 },
+      { peer_id: '4234567890123456', name: 'Zalo Official Account', avatar: null, preview: 'Chào mừng', mine: false, unread: 1, time: '13/12', group: false, official: true, self: false, order: 3 },
+      { peer_id: '6827393651837372474', name: 'Cloud của tôi', avatar: null, preview: 'ghi chú', mine: true, unread: 0, time: '12/12', group: false, official: false, self: true, order: 4 },
+    ]);
+  });
+
+  it('(0.7.30) ERP chưa có /conversations (404 không phải lỗi Zalo): báo «missing», KHÔNG quên tài khoản, KHÔNG hiện lỗi ở ERP; 404 lỗi Zalo: quên tài khoản', async () => {
+    await ready();
+    t.erp.push({ status: 404, body: { detail: 'Not Found' } });
+    expect(await t.fromZalo({ type: 'lc-zalo-convs', items: [{ peer_id: '1234567890123456', name: 'A' }] })).toEqual({ ok: false, error: 'missing' });
+    expect((await t.fromErp({ type: 'locaith.ping' })) as object).toMatchObject({ zalo: { error: null } });
+    t.erp.push({ status: 404, body: { detail: 'Not Found' } });
+    expect(await t.fromZalo({ type: 'lc-zalo-waiting' })).toEqual({ ok: false, error: 'missing' });
+    t.erp.push({ status: 404, body: { detail: 'zalo_error:Tiện ích này không giữ Zalo đó.' } });
+    expect(await t.fromZalo({ type: 'lc-zalo-convs', items: [{ peer_id: '1234567890123456', name: 'A' }] })).toEqual({ ok: false, error: 'account' });
+    expect(await t.fromZalo({ type: 'lc-zalo-waiting' })).toEqual({ ok: false, error: 'account' });
+  });
+
+  it('(0.7.30) câu chờ gửi: mã trong trang CHỈ nhận câu «tự gửi» cho một người — không câu thường (người dùng tự Enter), không câu của nhóm', async () => {
+    await ready();
+    t.erp.push({
+      status: 200,
+      body: {
+        items: [
+          { id: 11, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ em chào chị', auto: false, group: false },
+          { id: 12, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ shop còn hàng ạ', auto: true, group: false },
+          { id: 13, peer_id: 'g99887766', peer_name: 'Nhóm', text: 'Chào cả nhà', auto: true, group: false },
+          { id: 14, peer_id: '2234567890123456', peer_name: 'Anh Minh', text: 'Dạ', auto: true, group: true },
+          { id: '15', peer_id: '2234567890123456', peer_name: 'Anh Minh', text: 'mã lạ', auto: true, group: false },
+          { id: 16, peer_id: '2234567890123456', peer_name: 'Anh Minh', text: '   ', auto: true, group: false },
+        ],
+      },
+    });
+    expect(await t.fromZalo({ type: 'lc-zalo-waiting' })).toEqual({
+      ok: true,
+      items: [{ id: 12, peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Dạ shop còn hàng ạ', auto: true, group: false }],
+    });
+    expect(t.log.fetches[0].url).toBe(`${ERP}/api/v1/zalo/personal/7/waiting`);
+    expect(t.log.fetches[0].init.method).toBe('GET');
+  });
+
+  it('(0.7.30) tin: `history` và giờ đi qua; nhóm mang `group` và tên người viết (tin của mình thì không); lịch sử của mã lạ bị bỏ; ảnh không https thì bỏ', async () => {
+    await ready();
+    t.erp.push({ status: 200, body: { kept: 5 } });
+    await t.fromZalo({
+      type: 'lc-zalo-inbound',
+      items: [
+        { id: 'zw:700000001', peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Chào em', history: true, at: '2026-12-15T09:30:00+07:00', peer_avatar: 'http://a.example/x.jpg' },
+        { id: 'zw:700000002', peer_id: 'g99887766', peer_name: 'Nhóm', text: 'alo', history: true, sender: 'Anh A', group: false },
+        { id: 'zw:700000004', peer_id: 'g99887766', peer_name: 'Nhóm', text: 'ok cả nhà', mine: true, sender: 'Bạn' },
+        { id: 'zw:700000005', peer_id: '-1000', peer_name: 'Lời mời', text: 'kết bạn nhé', history: true },
+        { id: 'zw:700000003', peer_id: '1234567890123456', peer_name: 'Chị Lan', text: 'Mai giao nhé', history: 'yes', at: 'không phải giờ', sender: 'Chị Lan' },
+        { id: 'zp:4234567890123456:1', peer_id: '4234567890123456', peer_name: 'Zalo Official Account', text: 'Chào mừng', official: true },
+      ],
+    });
+    const sent = JSON.parse(String(t.log.fetches[0].init.body)).items;
+    expect(sent).toEqual([
+      { id: 'zw:700000001', peer_id: '1234567890123456', peer_name: 'Chị Lan', peer_avatar: null, text: 'Chào em', mine: false, history: true, at: '2026-12-15T09:30:00+07:00' },
+      { id: 'zw:700000002', peer_id: 'g99887766', peer_name: 'Nhóm', peer_avatar: null, text: 'alo', mine: false, history: true, group: true, sender: 'Anh A' },
+      { id: 'zw:700000004', peer_id: 'g99887766', peer_name: 'Nhóm', peer_avatar: null, text: 'ok cả nhà', mine: true, group: true },
+      { id: 'zw:700000003', peer_id: '1234567890123456', peer_name: 'Chị Lan', peer_avatar: null, text: 'Mai giao nhé', mine: false },
+      { id: 'zp:4234567890123456:1', peer_id: '4234567890123456', peer_name: 'Zalo Official Account', peer_avatar: null, text: 'Chào mừng', mine: false, official: true },
+    ]);
+  });
+});
+
+describe('(0.7.30) «Trả lời tự động»: chốt và sổ', () => {
+  const ITEM = { peer_id: '1234567890123456', group: false };
+  const lim = { ...AUTO, gapMs: 30_000, perHour: 20 };
+  it('không bao giờ vào nhóm hay mã lạ; quá 20 tin một giờ thì thôi; cách lần trước ít nhất 30 giây; Zalo Web đang có người dùng thì chờ', () => {
+    const now = 10_000_000;
+    expect(autoGate(emptyLedger(), now, ITEM, true, lim)).toBe('ok');
+    expect(autoGate(emptyLedger(), now, { peer_id: 'g99887766' }, true, lim)).toBe('auto:group');
+    expect(autoGate(emptyLedger(), now, { peer_id: '1234567890123456', group: true }, true, lim)).toBe('auto:group');
+    expect(autoGate(emptyLedger(), now, { peer_id: '-1000' }, true, lim)).toBe('auto:group');
+    expect(autoGate(emptyLedger(), now, ITEM, false, lim)).toBe('auto:idle');
+    expect(autoGate({ ...emptyLedger(), sent: [now - 29_000] }, now, ITEM, true, lim)).toBe('auto:gap');
+    expect(autoGate({ ...emptyLedger(), sent: [now - 31_000] }, now, ITEM, true, lim)).toBe('ok');
+    const twenty = Array.from({ length: 20 }, (_, i) => now - 3_500_000 + i * 60_000);
+    expect(autoGate({ ...emptyLedger(), sent: twenty }, now, ITEM, true, lim)).toBe('auto:hour');
+    expect(autoGate({ ...emptyLedger(), sent: twenty.slice(1) }, now, ITEM, true, lim)).toBe('ok');
+    // quá một giờ thì không tính
+    expect(autoGate({ ...emptyLedger(), sent: twenty.map((x) => x - 200_000) }, now, ITEM, true, lim)).toBe('ok');
+  });
+
+  it('sổ đọc từ bộ nhớ: hỏng thì thành sổ trống; bỏ lần gửi quá một giờ, kết quả quá hai ngày', () => {
+    const now = 100 * 86_400_000;
+    expect(tidyLedger(null, now)).toEqual(emptyLedger());
+    expect(tidyLedger('hỏng', now)).toEqual(emptyLedger());
+    const l = tidyLedger(
+      { sent: [now - 10, now - 4_000_000, 'x'], done: { '1': { at: now - 1000, r: 'auto:sent' }, '2': { at: now - 3 * 86_400_000, r: 'auto:sent' }, '3': 'x' }, tries: { '4': { at: now, n: 1 } } },
+      now,
+    );
+    expect(l).toEqual({ sent: [now - 10], done: { '1': { at: now - 1000, r: 'auto:sent' } }, tries: { '4': { at: now, n: 1 } } });
+  });
+
+  it('nhãn ngày giờ của Zalo Web: «Hôm nay», «Hôm qua», «14/12», «14/12/2026», thứ trong tuần, chỉ giờ; lạ thì null', () => {
+    const now = new Date(2026, 11, 15, 21, 30); // thứ Ba 15/12/2026
+    const at = (label: string) => {
+      const r = readDayLabel(label, now);
+      return r ? [r.day.getFullYear(), r.day.getMonth() + 1, r.day.getDate(), r.clock ? `${r.clock.h}:${r.clock.m}` : null] : null;
+    };
+    expect(at('10:25 Hôm nay')).toEqual([2026, 12, 15, '10:25']);
+    expect(at('Hôm qua')).toEqual([2026, 12, 14, null]);
+    expect(at('09:05 14/12/2026')).toEqual([2026, 12, 14, '9:5']);
+    expect(at('20/12')).toEqual([2025, 12, 20, null]); // chưa tới: năm trước
+    expect(at('Thứ Hai')).toEqual([2026, 12, 14, null]);
+    expect(at('Thứ 3')).toEqual([2026, 12, 8, null]); // hôm nay là thứ Ba: thứ Ba tuần trước
+    expect(at('08:15')).toEqual([2026, 12, 15, '8:15']);
+    expect(at('Tin nhắn đã được mã hoá')).toBeNull();
+    expect(at('31/02')).toBeNull(); // ngày không có thật
+  });
+
+  it('tài khoản hệ thống, cuộc với chính mình: nhận ra theo tên', () => {
+    expect(isSystemName('Zalo Official Account')).toBe(true);
+    expect(isSystemName('Game Center')).toBe(true);
+    expect(isSystemName('Zalo OA Notification')).toBe(true);
+    expect(isSystemName('Chị Lan')).toBe(false);
+    expect(isSelfName('Cloud của tôi')).toBe(true);
+    expect(isSelfName('My Documents')).toBe(true);
+    expect(isSelfName('Anh Minh')).toBe(false);
+  });
+
+  it('số chưa đọc trên huy hiệu Zalo: «3», «5+», «99+»; dấu chưa đọc không số = 1; không có = 0', () => {
+    expect(unreadCount('3', true)).toBe(3);
+    expect(unreadCount('5+', true)).toBe(5);
+    expect(unreadCount('99+', true)).toBe(99);
+    expect(unreadCount('', true)).toBe(1);
+    expect(unreadCount(null, true)).toBe(1);
+    expect(unreadCount(null, false)).toBe(0);
   });
 });
