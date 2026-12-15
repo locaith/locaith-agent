@@ -223,7 +223,7 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
       expect(r).toEqual({ ok: true });
       const state = await zalo.evaluate(() => ({
         box: (document.getElementById('richInput') as HTMLElement).innerText,
-        open: document.getElementById('friend-item-1234567890123456')?.classList.contains('selected'),
+        open: document.querySelector('[anim-data-id="1234567890123456"] .conv-item')?.classList.contains('selected'),
         enters: (window as unknown as { enters: number }).enters,
       }));
       expect(state.box.replace(/\n+$/, '')).toBe(text);
@@ -250,7 +250,7 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
       await erpPage.bringToFront();
       const r = await ext({ type: 'locaith.zalo.fill', peer_id: '2234567890123456', peer_name: 'Anh Minh Demo', text: 'Chào anh Minh' });
       expect(r).toEqual({ ok: true });
-      expect(await zalo.$eval('#friend-item-2234567890123456', (el) => el.classList.contains('selected'))).toBe(true);
+      expect(await zalo.$eval('[anim-data-id="2234567890123456"] .conv-item', (el) => el.classList.contains('selected'))).toBe(true);
       expect(await zalo.$eval('#richInput', (el) => (el as HTMLElement).innerText.trim())).toBe('Chào anh Minh');
     });
 

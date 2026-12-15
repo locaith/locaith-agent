@@ -48,17 +48,20 @@
     list.textContent = '';
     for (const c of convs) {
       if (q && !c.name.toLowerCase().includes(q)) continue;
+      // Như Zalo Web 12/2026: mã cuộc trò chuyện ở `anim-data-id` của lớp bọc dòng; thẻ .conv-item bên trong là chỗ bấm.
+      const row = document.createElement('div');
+      row.setAttribute('data-id', 'div_TabMsg_ThrdChItem');
+      row.setAttribute('anim-data-id', c.id);
       const el = document.createElement('div');
-      el.id = 'friend-item-' + c.id;
       el.className = 'msg-item conv-item conv-rel ' + (c.id === openId ? 'selected' : '');
-      el.setAttribute('data-id', 'div_TabMsg_ThrdChItem');
       el.innerHTML = '<div class="conv-item__avatar"><img alt=""></div><div class="conv-item-title__name truncate"><span class="truncate"></span></div>'
         + '<div class="conv-item-body"><div class="conv-item-body__main truncate"></div>' + (c.unread ? '<div class="conv-item-body__action"><div class="z-noti-badge --counter"></div></div>' : '') + '</div>';
       el.querySelector('img').src = 'https://s120-ava-talk.zadn.vn/demo/' + c.id + '.jpg';
       el.querySelector('.conv-item-title__name .truncate').textContent = c.name;
       el.querySelector('.conv-item-body__main').textContent = c.typing ? 'Đang soạn tin' : c.preview;
       el.addEventListener('click', () => openConv(c.id));
-      list.appendChild(el);
+      row.appendChild(el);
+      list.appendChild(row);
     }
   }
   function renderView() {

@@ -27,6 +27,10 @@ const current = (): boolean => {
 
 const TICK_MS = 2000;
 const STATE_MS = 30_000;
+/** Nhịp báo tài khoản còn sống: gọi lại `hello` khi đã lâu không gọi, để ERP thấy Zalo cá nhân «đang trực tuyến» (ERP coi im 3 phút là ngoại tuyến).
+ *  90 giây chứ không 120: tab Zalo Web nằm nền quá 5 phút thì Chrome chỉ cho bộ hẹn giờ chạy mỗi phút một lần (căn theo phút), nên 120 giây
+ *  thực tế thành 180 giây — đúng ngưỡng ngoại tuyến của ERP; 90 giây thực tế ≤ 120 giây. */
+const HEARTBEAT_MS = 90_000;
 const SEEN_MAX = 600;
 
 let linked = false;
@@ -97,16 +101,16 @@ function saveSeen(): void {
   void chrome.storage.local.set({ [ZALO_SEEN]: seen }).catch(() => undefined);
 }
 
-async function hello(): Promise<void> {
-  if (Date.now() - helloAt < 60_000) return;
+async function hello(): Promise<boolean> {
+  if (Date.now() - helloAt < 60_000) return false;
   helloAt = Date.now();
   const me = myself(document);
   const uid = await myUid(window);
   const external_id = uid ? uid : me.name ? `zwn:${await sha(me.name)}` : null;
   meKind = uid ? 'uid' : me.name ? 'name' : null;
-  if (!external_id) return;
+  if (!external_id) return false;
   const r = await ask<{ ok: boolean }>({ type: 'lc-zalo-hello', me: { external_id, name: me.name, avatar_url: me.avatar } });
-  account = !!r?.ok;
+  return !!r?.ok;
 }
 
 function toItem(c: Conv): ZaloItem {
@@ -168,7 +172,8 @@ async function tick(): Promise<void> {
       health({ state: inApp && Date.now() - since > 60_000 ? 'changed' : 'login', list: false, input: !!inputBox(document), me: null });
       return;
     }
-    if (!account) await hello();
+    if (!account) account = await hello();
+    else if (Date.now() - helloAt > HEARTBEAT_MS) void hello(); // giữ «đang trực tuyến» ở ERP; lỗi tạm thời không làm dừng vòng đọc
     health({ state: 'reading', list: true, input: !!inputBox(document), me: meKind });
     if (!account) return;
     seen ??= await loadSeen();
@@ -194,7 +199,21 @@ function setInput(input: HTMLInputElement, value: string): void {
 }
 
 async function openConv(peer: string, name: string): Promise<boolean> {
-  const find = () => document.getElementById(`friend-item-${peer}`);
+  // Zalo Web 12/2026: dòng hội thoại là lớp bọc mang `anim-data-id`; bản cũ mang `id="friend-item-<mã>"`.
+  const pick = (row: Element | null): HTMLElement | null =>
+    row ? (row.classList.contains('conv-item') ? (row as HTMLElement) : row.querySelector<HTMLElement>(SEL.conv) ?? (row as HTMLElement)) : null;
+  const rowFor = (): Element | null =>
+    document.querySelector(`[anim-data-id="${CSS.escape(peer)}"]`) ?? document.getElementById(`friend-item-${peer}`);
+  const byName = (): HTMLElement | null => {
+    const want = clean(name);
+    if (!want) return null;
+    for (const row of Array.from(document.querySelectorAll(`${SEL.row}, ${SEL.item}, [id^="recent-item-"]`))) {
+      const shown = clean(row.querySelector(SEL.name)?.textContent).replace(/^⌛\s*/, '');
+      if (shown === want) return pick(row) ?? (row as HTMLElement);
+    }
+    return null;
+  };
+  const find = (): HTMLElement | null => pick(rowFor()) ?? byName();
   let el = find();
   if (el && isOpen(el, document, name)) return true;
   const search = document.querySelector<HTMLInputElement>(SEL.search);

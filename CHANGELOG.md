@@ -1,6 +1,14 @@
 # Changelog
 
 
+## 0.7.29 - 2026-12-15
+
+- **Chrome / Edge: personal Zalo works again with today's Zalo Web.** Zalo Web no longer marks a conversation row with `id="friend-item-<id>"`; the id now sits in `anim-data-id` on the row wrapper, with the clickable `.conv-item` inside. 0.7.28 therefore read an empty list: the extension stayed linked and «reading» but never passed a message to the ERP. The reader now takes the id from `anim-data-id` (old `friend-item-` rows still work), and opening a conversation to type an approved reply finds the row by that id, then by its name, then through Zalo's own search box.
+  - Heartbeat: while it reads, the extension says hello to the ERP every 90 seconds, so the ERP no longer shows personal Zalo as offline after 3 quiet minutes. 90 rather than 120 seconds because Chrome wakes the timers of a tab hidden for more than 5 minutes only once a minute.
+  - Unchanged: it never presses Enter or Send, reads no groups, and the first time only sets a starting point (older messages do not flow in; new ones do). No new permissions; the manifest differs from 0.7.28 only in its version.
+- VS Code: no change.
+- Tests: typecheck clean. Unit: 4,233 pass, 6 skipped (283 files); one VS Code engine watchdog test timed out once under parallel load and passes on its own (27/27 in its file), unrelated to this change. End to end on real Chrome (minified test build) against the Zalo Web mock, now marked up the way Zalo Web marks rows today: 11/11 (link → permission page → agree → not signed in → signed in, old unread not sent → a person's new message sent, group and typing not → one copy after re-injection → fill with line breaks, no Enter → the person's own message returns with its Zalo id → search → 401 stops it). Package check: 118 pass, also on the zip unpacked again; against the 0.7.28 zip only `manifest.json` (version) and `zalo-content.js` differ.
+
 ## 0.7.28 - 2026-12-14
 
 - **Chrome / Edge: personal Zalo through Zalo Web, for the Locaith Solo ERP (optional, off by default).** In the ERP (Zalo messages → "Connect personal Zalo") a person links the extension to their own ERP inbox; the extension opens a permission page that says what it reads, where it goes and that it never sends on its own, and only after "Agree" asks Chrome for access to chat.zalo.me.

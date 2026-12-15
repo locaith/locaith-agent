@@ -1,6 +1,7 @@
 /**
  * Đọc giao diện Zalo Web (chat.zalo.me) — CHỈ ở tệp này. Tên lớp / id lấy từ mã của chính Zalo Web (bản 12/2026):
- *  • danh sách cuộc trò chuyện `#conversationListId`; mỗi cuộc `#friend-item-<mã>` (lớp `conv-item`; đang mở thì thêm `selected`/`active`);
+ *  • danh sách cuộc trò chuyện `#conversationListId`; mỗi cuộc là một lớp bọc mang mã cuộc trò chuyện ở `anim-data-id`
+ *    (bản cũ mang `id="friend-item-<mã>"`), bên trong là lớp `conv-item` (đang mở thì thêm `selected`/`active`);
  *    tên `.conv-item-title__name`, dòng xem trước `.conv-item-body__main` (tin của mình bắt đầu bằng «Bạn:»), chưa đọc `.z-noti-badge` / `.preview-time.--b`;
  *    nhóm có mã bắt đầu bằng chữ (`g…`), người là mã toàn số;
  *  • ô nhắn `#richInput` (contenteditable), ô tìm `#contact-search-input`;
@@ -11,7 +12,11 @@
 
 export const SEL = {
   list: '#conversationListId',
+  /** Zalo Web (12/2026): mỗi dòng nằm trong một lớp bọc mang mã cuộc trò chuyện ở `anim-data-id` (id kiểu `friend-item-…` không còn). */
+  row: '[anim-data-id]',
+  /** Bản Zalo Web cũ: chính phần tử dòng mang `id="friend-item-<mã>"`. */
   item: '[id^="friend-item-"]',
+  conv: '.conv-item',
   name: '.conv-item-title__name',
   preview: '.conv-item-body__main',
   unread: '.z-noti-badge, .preview-time.--b',
@@ -57,7 +62,12 @@ export const clean = (s: string | null | undefined): string =>
     .trim();
 
 export function peerOf(el: Element | null): string | null {
-  const m = el ? /^friend-item-(.+)$/.exec(el.id) : null;
+  if (!el) return null;
+  // Zalo Web 12/2026: mã cuộc trò chuyện nằm ở `anim-data-id` của lớp bọc dòng (hoặc chính dòng).
+  const anim = el.getAttribute('anim-data-id');
+  if (anim && anim.trim()) return anim.trim();
+  // Bản cũ: `id="friend-item-<mã>"`.
+  const m = /^friend-item-(.+)$/.exec(el.id || '');
   return m ? m[1] : null;
 }
 
@@ -69,13 +79,25 @@ const httpsImg = (img: HTMLImageElement | null | undefined): string | null => (i
 export const isOpen = (el: Element | null, doc: Document, name?: string): boolean =>
   !!el && (el.classList.contains('selected') || el.classList.contains('active') || (!!name && clean(doc.querySelector(SEL.header)?.textContent) === name));
 
+/** Phần tử bấm được của một dòng hội thoại: thẻ `.conv-item` bên trong lớp bọc (hoặc chính dòng nếu là bản cũ). */
+export function convOf(row: Element): HTMLElement {
+  if (row.classList.contains('conv-item')) return row as HTMLElement;
+  return row.querySelector<HTMLElement>(SEL.conv) ?? (row as HTMLElement);
+}
+
 export function readConvs(doc: Document): Conv[] {
   const list = doc.querySelector(SEL.list);
   if (!list) return [];
+  // Mỗi dòng một lần: lớp bọc có `anim-data-id`, và (bản cũ) dòng có `id="friend-item-…"` không nằm trong lớp bọc nào.
+  const rows: Element[] = Array.from(list.querySelectorAll(SEL.row));
+  for (const old of Array.from(list.querySelectorAll(SEL.item))) {
+    if (!old.closest(SEL.row)) rows.push(old);
+  }
   const out: Conv[] = [];
-  for (const el of Array.from(list.querySelectorAll<HTMLElement>(SEL.item))) {
-    const peer = peerOf(el);
+  for (const row of rows) {
+    const peer = peerOf(row) ?? peerOf(row.querySelector(SEL.item));
     if (!peer) continue;
+    const el = convOf(row);
     const name = clean(el.querySelector(SEL.name)?.textContent).replace(/^⌛\s*/, '');
     const raw = clean(el.querySelector(SEL.preview)?.textContent);
     const own = OWN.exec(raw);
