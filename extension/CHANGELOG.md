@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.37 - 2026-12-16
+
+- **Compose Word preview kit 1.0.3** (from locaith.ai): the header block on page 1 sits where it was measured even when an empty element precedes it (a minutes title showed 7.5 pt higher than in Word). The preview and the Word file now differ by at most 3.5 pt vertically on locaith.ai's 84 sample documents.
+- On the server side (nothing to install): a column that starts lower than the others in the same row keeps that gap in the Word file.
+
+## locaith-cli 0.4.18 - 2026-12-16 (PyPI)
+
+- Compose Word preview kit 1.0.3, as in VS Code 0.7.37. `pip install -U locaith-cli`.
+
 ## 0.7.36 - 2026-12-16
 
 - **Compose Word preview kit 1.0.2** (from locaith.ai): a dotted or underlined fill-in line whose last short piece would spill onto the next line is trimmed like the printed form. A signer's name centred in a narrow column keeps one dotted line, and "Signature: ____" moves to its own line when there is no room. The A4 preview matches the Word file again.
