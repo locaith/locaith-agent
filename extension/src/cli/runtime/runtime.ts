@@ -18,9 +18,6 @@ import { t as engineT } from '../../core/engine/strings';
 import { Summarizer } from '../../core/engine/summarizer';
 import { estimateBlockTokens } from '../../core/engine/tokens';
 import { compactTuningFrom, effectiveCompactThreshold } from '../../core/engine/compactTuning';
-
-/** (0.4.13) Kỹ năng dựng sẵn không dùng được ở terminal. */
-const CLI_EXCLUDED_SKILLS = new Set(['chrome-bridge', 'ui-truoc-sau']);
 import { newSession, type PermissionDecision, type SessionState, type ToolDef } from '../../core/engine/types';
 import { resolveUserPathReal } from '../../core/fsutil/paths';
 import { AgentRegistry } from '../../core/agents/definitions';
@@ -85,6 +82,8 @@ import { RuntimeLogger, type LogLevel } from './util';
 
 registerStrings('runtime', RUNTIME_STRINGS);
 
+/** (0.4.13) Kỹ năng dựng sẵn không dùng được ở terminal. */
+const CLI_EXCLUDED_SKILLS = new Set(['chrome-bridge', 'ui-truoc-sau']);
 const MAX_QUEUED = 20;
 const SAVE_DEBOUNCE_MS = 2500;
 const STATUS_MIN_INTERVAL_MS = 100;
