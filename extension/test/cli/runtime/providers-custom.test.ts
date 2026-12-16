@@ -283,7 +283,8 @@ describe('nạp lại cấu hình và báo lỗi', () => {
     await r.dispose();
     const log = path.join(home, '.locaith', 'logs', 'cli.log');
     if (fs.existsSync(log)) expect(fs.readFileSync(log, 'utf8')).not.toContain('gsk-never-in-logs-0011');
-  });
+    // Lỗi mạng đi hết vòng thử lại của nhà cung cấp (1+2+4+8 giây): ~17–18 giây trên máy nhanh, vượt trần 20 giây mặc định trên máy macOS của CI.
+  }, 60_000);
 
   it('status().notices nhắc có mục cấu hình bị bỏ qua (và không nhắc khi mọi thứ đúng)', async () => {
     const home = tmpDir('lc-home-');
