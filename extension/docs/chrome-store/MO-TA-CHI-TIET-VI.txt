@@ -9,7 +9,7 @@ Locaith AI là trợ lý AI nằm ngay trong thanh bên của Chrome và Microso
 • Góp ý nhanh bằng 👍 / 👎 dưới mỗi câu trả lời, kèm lý do nếu muốn.
 • Tuỳ chọn, cho người dùng ERP Locaith Solo: đưa Zalo cá nhân trên Zalo Web (chat.zalo.me, bạn tự đăng nhập bằng mã QR) vào hộp thư Zalo của ERP — danh sách cuộc trò chuyện và tin nhắn, kể cả nhóm — và trả lời ngay trong ERP: bấm «Gửi» là tin đi qua Zalo Web đang mở (không chuyển tab), tới đúng người hay nhóm bạn chọn. Bật từ ERP, tắt mặc định. Chỉ khi bạn bật «Trả lời tự động» trong ERP (mặc định tắt), tiện ích mới tự gửi câu ERP soạn cho người vừa nhắn riêng cho bạn: không bao giờ vào nhóm, chờ 30 giây để bạn xem hoặc huỷ, tối đa 20 tin một giờ, chỉ lúc bạn không dùng Zalo Web.
 
-Bạn dùng khoá API của riêng mình với nhà cung cấp mô hình AI mình chọn, hoặc đăng nhập bằng tài khoản nhà cung cấp hỗ trợ đăng nhập một chạm. Tuỳ chọn: kết nối tài khoản Locaith (dán «mã kết nối» lấy ở locaith.ai) để dùng mô hình Locaith-v5-flash và Locaith-v5-SI, cửa sổ ngữ cảnh 1 triệu token, không cần khoá API — tài khoản mới có ít token để thử, dùng tiếp cần gói tại locaith.ai. Có chế độ demo để thử giao diện ngay, không cần khoá.
+Bạn dùng khoá API của riêng mình với nhà cung cấp mô hình AI mình chọn, hoặc đăng nhập bằng tài khoản nhà cung cấp hỗ trợ đăng nhập một chạm. Tuỳ chọn: kết nối tài khoản Locaith (dán «mã kết nối» lấy ở locaith.ai) để dùng mô hình Locaith-v5.1-flash và Locaith-v5.1-SI, cửa sổ ngữ cảnh 1 triệu token, không cần khoá API — tài khoản mới có ít token để thử, dùng tiếp cần gói tại locaith.ai. Có chế độ demo để thử giao diện ngay, không cần khoá.
 
 Quyền riêng tư:
 • Ở lần mở đầu tiên, tiện ích nêu rõ dữ liệu nào được gửi tới đâu và chỉ chạy sau khi bạn đồng ý.

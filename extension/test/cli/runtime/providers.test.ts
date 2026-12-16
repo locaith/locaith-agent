@@ -34,7 +34,7 @@ describe('chọn nhà cung cấp', () => {
     const r = await rt({ LOCAITH_API_KEY: 'lat_' + 'a'.repeat(43) });
     const st = r.status();
     expect(st.provider).toBe('locaith');
-    expect(st.model).toBe('locaith-v5-flash');
+    expect(st.model).toBe('locaith-v5.1-flash');
     expect(st.context.window).toBe(LOCAITH_CONTEXT_WINDOW);
     expect(st.account?.loggedIn).toBe(true);
     await r.dispose();

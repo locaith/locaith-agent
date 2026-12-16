@@ -468,6 +468,17 @@ export class CliProviders {
     return { provider: pid, model: model || this.defaultModel(pid) };
   }
 
+  /** (0.4.14) Model sẽ dùng thay cho `model` đã lưu: bản thay thế cùng bậc nếu cổng/danh sách dựng sẵn báo đã có (Locaith-v5 → v5.1); không thì trả nguyên. */
+  canonicalModel(provider: string, model: string): string {
+    if (this.override && provider === this.override.id) return model;
+    return this.service.canonicalModel(provider, model);
+  }
+
+  /** Nhãn hiển thị của một model (danh sách đã biết), không có thì chính id. */
+  modelLabel(provider: string, model: string): string {
+    return this.service.modelInfo(provider, model)?.label ?? model;
+  }
+
   defaultModel(id: string): string {
     if (this.override && id === this.override.id) return this.overrideModel;
     return this.service.defaultModel(id) || (id === LOCAITH_PROVIDER_ID ? LOCAITH_MODEL_FLASH : '');

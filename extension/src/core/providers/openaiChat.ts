@@ -633,6 +633,8 @@ export class OpenAIChatProvider implements LLMProvider {
           // OpenRouter: top_provider.max_completion_tokens · cổng Locaith: max_output_tokens ngay ở cấp trên.
           maxOutputTokens: typeof m.max_output_tokens === 'number' ? m.max_output_tokens : typeof top.max_completion_tokens === 'number' ? top.max_completion_tokens : undefined,
           pricing: parseListPricing(m.pricing), // (lane:sessions-ux) chỉ khi hãng trả giá (OpenRouter)
+          // (0.7.33) Cổng Locaith: model đã có bản thay thế (vd. locaith-v5-flash → locaith-v5.1-flash).
+          supersededBy: typeof m.superseded_by === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(m.superseded_by) ? m.superseded_by : undefined,
         };
       });
     return this.flavor === 'deepseek' ? selectDeepseekModels(raw) : selectGenericModels(raw);

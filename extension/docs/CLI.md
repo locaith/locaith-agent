@@ -1,7 +1,7 @@
-# Locaith CLI — hướng dẫn sử dụng (0.4.13)
+# Locaith CLI — hướng dẫn sử dụng (0.4.14)
 
 Trợ lý lập trình Locaith ngay trong terminal. **Cùng lõi** với extension VS Code: cùng engine, công cụ, kỹ năng, hooks, checkpoints/rewind,
-tác vụ nền, MCP, luật quyền, nén ngữ cảnh. Model chạy ở cổng Locaith (`locaith-v5-flash`, `locaith-v5-si`) hoặc khoá hãng khác của bạn
+tác vụ nền, MCP, luật quyền, nén ngữ cảnh. Model chạy ở cổng Locaith (`locaith-v5.1-flash`, `locaith-v5.1-si` — mới từ 16/12/2026; lựa chọn `locaith-v5-*` đã lưu tự chuyển sang bản cùng bậc) hoặc khoá hãng khác của bạn
 (Anthropic, OpenAI, Gemini, DeepSeek, xAI…); công cụ (đọc/ghi tệp, shell, ffmpeg…) chạy trên máy của bạn.
 
 Kiến trúc và đặc tả dành cho người phát triển: [CLI-ARCHITECTURE.md](CLI-ARCHITECTURE.md).

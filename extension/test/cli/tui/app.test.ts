@@ -17,7 +17,7 @@ describe('TuiApp + MockRuntime + xterm headless', () => {
     const t = b.screenText();
     expect(t).toContain('Locaith CLI');
     expect(t).toContain('v0.4.0');
-    expect(t).toContain('locaith-v5-flash');
+    expect(t).toContain('locaith-v5.1-flash');
     expect(t).toContain('╭');
     expect(t).toContain('Nhập việc cần làm');
     expect(t).toContain('? phím tắt');
@@ -406,7 +406,7 @@ describe('TuiApp + MockRuntime + xterm headless', () => {
     b = await boot();
     await b.type('/model');
     await b.type(KEY.enter);
-    await b.until(() => b!.screenText().includes('locaith-v5-si'));
+    await b.until(() => b!.screenText().includes('Locaith-v5.1-SI'));
     await b.type(KEY.down);
     await b.type(KEY.esc);
     await b.until(() => b!.rt.calls.some((c) => c.fn === 'answer'));
@@ -417,11 +417,11 @@ describe('TuiApp + MockRuntime + xterm headless', () => {
     b = await boot();
     await b.type('/model');
     await b.type(KEY.enter);
-    await b.until(() => b!.screenText().includes('locaith-v5-si'));
+    await b.until(() => b!.screenText().includes('Locaith-v5.1-SI'));
     await b.type(KEY.down);
     await b.type(KEY.enter);
-    await b.until(() => b!.screenText().includes('locaith-v5-si') && !b!.screenText().includes('Siêu Trí tuệ'));
-    expect(b.rt.status().model).toBe('locaith-v5-si');
+    await b.until(() => b!.screenText().includes('locaith-v5.1-si') && !b!.screenText().includes('Siêu Trí tuệ'));
+    expect(b.rt.status().model).toBe('locaith-v5.1-si');
   });
 
   it('todos, nén ngữ cảnh, kiểm chứng, lỗi, agent con hiển thị đúng', async () => {
@@ -478,7 +478,7 @@ describe('TuiApp + MockRuntime + xterm headless', () => {
     let t = b.vt.all();
     const box = t.filter((l) => l.startsWith('│') || l.startsWith('╰') || l.startsWith('╭'));
     expect(t.join('\n')).toContain('xin chào');
-    expect(t[t.length - 1]).toContain('locaith-v5-flash');
+    expect(t[t.length - 1]).toContain('locaith-v5.1-flash');
     await b.vt.resize(120);
     await b.tick();
     t = b.vt.all();

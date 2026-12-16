@@ -4,6 +4,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { isNewLocaithModel } from '../../shared/locaithModels';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getPromptStats } from '../../core/engine/promptStats';
@@ -115,7 +116,7 @@ export function registerBuiltinSlash(rt: Runtime): void {
         const lines = [tr('modelCurrent', { model: `${s.provider}:${s.model}` }), ''];
         for (const g of groups) {
           lines.push(`**${groupTitle(g)}** (\`${g.providerId}\`)`);
-          for (const m of g.models.slice(0, 40)) lines.push(`- \`${g.providerId}:${m.id}\`${m.label && m.label !== m.id ? ` — ${m.label}` : ''}`);
+          for (const m of g.models.slice(0, 40)) lines.push(`- \`${g.providerId}:${m.id}\`${m.label && m.label !== m.id ? ` — ${m.label}` : ''}${g.providerId === 'locaith' && isNewLocaithModel(m) ? ` (${tr('modelNewTag')})` : ''}`);
           lines.push('');
         }
         return ctx.output(lines.join('\n'), 'markdown');
@@ -127,7 +128,8 @@ export function registerBuiltinSlash(rt: Runtime): void {
           items.push({
             id: `${g.providerId}:${m.id}`,
             label: m.label && m.label !== m.id ? m.label : m.id,
-            detail: `${m.id} · ${win >= 1_000_000 ? `${+(win / 1_000_000).toFixed(1)}M` : `${Math.round(win / 1000)}k`} ctx`,
+            // (0.4.14) Model Locaith mới ra mắt: chữ «mới» ngay trong dòng chi tiết.
+            detail: `${m.id} · ${win >= 1_000_000 ? `${+(win / 1_000_000).toFixed(1)}M` : `${Math.round(win / 1000)}k`} ctx${g.providerId === 'locaith' && isNewLocaithModel(m) ? ` · ${tr('modelNewTag')}` : ''}`,
             group: groupTitle(g),
             current: g.providerId === s.provider && m.id === s.model,
           });

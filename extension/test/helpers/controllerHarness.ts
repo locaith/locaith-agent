@@ -46,6 +46,8 @@ export interface ControllerHarnessOptions {
   workspaceState?: Map<string, unknown>;
   /** (0.7.4) Ghi đè các hàm của kho phiên (load/save/listAll…); mặc định kho rỗng không lưu gì. */
   store?: Record<string, unknown>;
+  /** (0.7.33) Ghi đè các hàm của dịch vụ nhà cung cấp (canonicalModel, modelInfo…). */
+  providers?: Record<string, unknown>;
 }
 
 export interface ControllerHarness {
@@ -126,6 +128,7 @@ export function makeControllerHarness(opts: ControllerHarnessOptions): Controlle
       defaultModel: () => 'fake-1',
       registry: autoFake({ descriptors: async () => [] }),
       refresh: async () => undefined,
+      ...(opts.providers ?? {}),
     }),
     skills: new SkillRegistry(builtinSkills()),
     skillDirs: () => [],

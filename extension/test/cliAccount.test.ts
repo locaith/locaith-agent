@@ -187,7 +187,7 @@ describe('locaith whoami', () => {
 
     it('gói trả phí trong hạn mức: gói, % đã dùng và còn bao lâu làm mới của phiên 5 giờ và tuần; KHÔNG còn «không giới hạn» / «dùng thử»', async () => {
       const text = await run({ state: 'ok', plan: 'plus', session_hours: 5, usage: { session: { percent: 37.5, resets_in_s: 7800 }, week: { percent: 12, resets_in_s: 5 * 86400 + 3 * 3600 } }, can_upgrade: true, upgrade_url: URL }, 'plus');
-      expect(text).toContain('Dùng Locaith-v5: gói Plus');
+      expect(text).toContain('Dùng Locaith-v5.1: gói Plus');
       expect(text).toContain('hạn mức 5 giờ: đã dùng 37% (làm mới sau 2 giờ 10 phút)');
       expect(text).toContain('hạn mức tuần: đã dùng 12% (làm mới sau 5 ngày 3 giờ)');
       expect(text).not.toMatch(/không giới hạn|dùng thử|giai đoạn mở|không thu phí/);
@@ -212,7 +212,7 @@ describe('locaith whoami', () => {
 
     it('tài khoản miễn phí: token miễn phí đã dùng bao nhiêu % (một lần, không làm mới) và mua gói ở đâu; hết hẳn thì nói ĐÃ HẾT', async () => {
       const free = await run({ state: 'free', plan: 'free', usage: { credit: { percent: 40 } }, upgrade_url: URL });
-      expect(free).toContain('Dùng Locaith-v5: tài khoản miễn phí');
+      expect(free).toContain('Dùng Locaith-v5.1: tài khoản miễn phí');
       expect(free).toContain('token miễn phí: đã dùng 40% (một lần, không làm mới)');
       expect(free).toContain('hết thì mua gói Plus hoặc Pro tại ' + URL);
       expect(free).not.toContain('Ultra');
@@ -223,7 +223,7 @@ describe('locaith whoami', () => {
     it('tài khoản nội bộ / chưa xác minh có câu riêng; trạng thái lạ → không in dòng (không đoán); địa chỉ thiếu → địa chỉ chuẩn', async () => {
       expect(await run({ state: 'staff', plan: 'staff' })).toContain('không bị tính hạn mức (tài khoản nội bộ)');
       expect(await run({ state: 'unverified', plan: 'unknown' })).toContain('chưa xác minh được gói');
-      expect(await run({ state: 'weird_future_state' })).not.toContain('Dùng Locaith-v5');
+      expect(await run({ state: 'weird_future_state' })).not.toContain('Dùng Locaith-v5.1');
       expect(await run({ state: 'free_exhausted', usage: { credit: { percent: 100 } } })).toContain(URL);
     });
 
@@ -231,7 +231,7 @@ describe('locaith whoami', () => {
       setLang('en');
       try {
         const text = await run({ state: 'ok', plan: 'plus', session_hours: 5, usage: { session: { percent: 60.2, resets_in_s: 5400 }, week: { percent: 20, resets_in_s: 3 * 86400 } } }, 'plus');
-        expect(text).toContain('Locaith-v5 access: Plus plan');
+        expect(text).toContain('Locaith-v5.1 access: Plus plan');
         expect(text).toContain('5-hour allowance: 60% used (renews in 1 h 30 min)');
         expect(text).toContain('weekly allowance: 20% used (renews in 3 d)');
         expect(text).not.toMatch(/dùng|làm mới|hạn mức/);

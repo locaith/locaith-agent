@@ -98,6 +98,31 @@ function withPinned(models: readonly ModelInfo[], pinned: readonly ModelInfo[] |
   return [...models, ...pinned.filter((p) => !ids.has(p.id))];
 }
 
+/**
+ * (0.7.33) Danh sách để HIỆN: bỏ model đã có bản thay thế (`supersededBy`) khi chính bản thay thế cũng có mặt trong danh sách.
+ * Hãng vẫn phục vụ model cũ (bản cũ của ứng dụng gọi đúng tên), nhưng không ai cần chọn nó nữa. Bản thay thế vắng (danh sách
+ * cũ, hãng chưa có) thì giữ nguyên — không bao giờ làm mất lựa chọn.
+ */
+export function visibleModels<T extends Pick<ModelInfo, 'id' | 'supersededBy'>>(models: readonly T[]): T[] {
+  const ids = new Set(models.map((m) => m.id));
+  return models.filter((m) => !m.supersededBy || !ids.has(m.supersededBy));
+}
+
+/**
+ * (0.7.33) Model sẽ thật sự dùng thay cho `id`: đi theo chuỗi `supersededBy` (tối đa vài bước, chống vòng lặp) trong `known`,
+ * chỉ tới bản thay thế CÓ MẶT trong `known`. Không có gì để thay → trả nguyên `id`.
+ */
+export function successorIn(known: readonly Pick<ModelInfo, 'id' | 'supersededBy'>[], id: string): string {
+  const byId = new Map(known.map((m) => [m.id, m]));
+  let cur = id;
+  for (let hop = 0; hop < 5; hop++) {
+    const next = byId.get(cur)?.supersededBy;
+    if (!next || next === cur || !byId.has(next)) break;
+    cur = next;
+  }
+  return cur;
+}
+
 export class ModelCatalog {
   private readonly entries = new Map<string, CatalogEntryConfig>();
   private readonly state = new Map<string, CacheState>();
@@ -157,10 +182,25 @@ export class ModelCatalog {
     return this.fromState(e, st, 'cache');
   }
 
-  /** Danh sách dự phòng của nhà cung cấp (kèm model ghim). */
+  /** Danh sách dự phòng của nhà cung cấp (kèm model ghim) — ĐỦ, kể cả model đã có bản thay thế (để tra thông số theo id). */
   fallbackOf(id: string): ModelInfo[] {
     const e = this.entries.get(id);
     return e ? withPinned(e.fallback, e.pinned) : [];
+  }
+
+  /**
+   * (0.7.33) Model sẽ thật sự gọi thay cho `model` đã lưu, KHÔNG gọi mạng: theo `supersededBy` của danh sách thật đã đệm (cổng báo)
+   * và của danh sách dự phòng (dựng sẵn). Ví dụ locaith-v5-flash → locaith-v5.1-flash. Không có bản thay thế → trả nguyên.
+   */
+  successor(id: string, model: string): string {
+    if (!model) return model;
+    const e = this.entries.get(id);
+    if (!e) return model;
+    const st = this.state.get(id);
+    // Có danh sách thật thì CHỈ nó quyết bản thay thế có mặt hay không (cổng cũ chưa có v5.1 → giữ v5, không nhảy sang model khác);
+    // chưa có (chưa đăng nhập, mất mạng) thì theo danh sách dựng sẵn.
+    const live = st?.models?.length ? enrichModels(st.models, e.fallback) : [];
+    return successorIn(live.length ? live : withPinned(e.fallback, e.pinned), model);
   }
 
   async list(id: string, opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<ModelListResult> {
@@ -169,7 +209,7 @@ export class ModelCatalog {
 
     const key = await e.getApiKey();
     if (!key && e.requiresKey !== false) {
-      return { models: withPinned(e.fallback, e.pinned), source: 'fallback' };
+      return { models: visibleModels(withPinned(e.fallback, e.pinned)), source: 'fallback' };
     }
     const fp = fingerprint(key ?? '');
 
@@ -239,6 +279,8 @@ export class ModelCatalog {
    */
   async resolveModel(id: string, requested: string | undefined, opts: { preferred?: string } = {}): Promise<string> {
     const res = await this.list(id);
+    // (0.7.33) Model đã lưu có bản thay thế (vd. locaith-v5-si → locaith-v5.1-si) → dùng bản thay thế CÙNG BẬC, không rơi xuống model đầu danh sách.
+    if (requested) requested = this.successor(id, requested);
     const ids = res.models.map((m) => m.id);
     if (requested && ids.includes(requested)) return requested;
     if (requested && res.source === 'fallback') return requested;
@@ -249,7 +291,7 @@ export class ModelCatalog {
   private fromState(e: CatalogEntryConfig, st: CacheState, liveSource: 'live' | 'cache'): ModelListResult {
     if (st.models && st.models.length > 0) {
       const result: ModelListResult = {
-        models: withPinned(enrichModels(st.models, e.fallback), e.pinned),
+        models: visibleModels(withPinned(enrichModels(st.models, e.fallback), e.pinned)),
         source: liveSource,
         fetchedAt: st.fetchedAt,
       };
@@ -257,7 +299,7 @@ export class ModelCatalog {
       if (st.failed && st.errorKind) result.errorKind = st.errorKind;
       return result;
     }
-    const result: ModelListResult = { models: withPinned(e.fallback, e.pinned), source: 'fallback' };
+    const result: ModelListResult = { models: visibleModels(withPinned(e.fallback, e.pinned)), source: 'fallback' };
     if (st.error) result.error = st.error;
     if (st.errorKind) result.errorKind = st.errorKind;
     return result;

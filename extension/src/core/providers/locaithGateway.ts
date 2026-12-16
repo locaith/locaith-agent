@@ -1,5 +1,5 @@
 /**
- * Cổng mô hình Locaith (họ mô hình AI Local: Locaith-v5-flash, Locaith-v5-SI) — phía máy khách.
+ * Cổng mô hình Locaith (họ mô hình AI Local: Locaith-v5.1-flash, Locaith-v5.1-SI; trước 16/12/2026 là Locaith-v5-flash, Locaith-v5-SI) — phía máy khách.
  *
  *  • hằng số dùng chung (id nhà cung cấp, địa chỉ cổng, cửa sổ ngữ cảnh 1M, phiên bản thông báo dữ liệu);
  *  • đọc hai loại phản hồi đặc biệt của cổng: 429 `locaith_queue` (xếp hàng khi quá 100 người dùng cùng lúc) và 403 `locaith_consent_required`;
@@ -13,9 +13,9 @@ import { ProviderError, type QueueInfo } from '../types';
 
 export const LOCAITH_PROVIDER_ID = 'locaith';
 export const LOCAITH_GATEWAY_URL = 'https://studio-api.locaith.com/api/llm/v1';
-export const LOCAITH_MODEL_FLASH = 'locaith-v5-flash';
-export const LOCAITH_MODEL_SI = 'locaith-v5-si';
-/** Cửa sổ ngữ cảnh và trần đầu ra của họ Locaith-v5 (khớp cổng: 1M token, 393.216 token đầu ra). */
+// (0.7.33) Thế hệ hiện tại (Locaith-v5.1, 16/12/2026), bảng thế hệ trước → bản thay thế và ngày ra mắt: dùng chung với webview.
+export { LOCAITH_MODEL_FLASH, LOCAITH_MODEL_SI, LOCAITH_LEGACY_MODELS, LOCAITH_V51_RELEASED_AT } from '../../shared/locaithModels';
+/** Cửa sổ ngữ cảnh và trần đầu ra của họ Locaith-v5 / v5.1 (khớp cổng: 1M token, 393.216 token đầu ra). */
 export const LOCAITH_CONTEXT_WINDOW = 1_000_000;
 export const LOCAITH_MAX_OUTPUT_TOKENS = 393_216;
 /**

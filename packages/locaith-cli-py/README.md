@@ -16,6 +16,8 @@ locaith                      # mở phiên tương tác (lần đầu: đăng nh
 3. Chọn **tin cậy thư mục** làm việc. Thư mục chưa tin cậy: Locaith không chạy hooks, MCP và lệnh tuỳ chỉnh của dự án.
 4. Gõ việc cần làm, ví dụ: `đọc repo này và cho tôi biết cách chạy test`.
 
+Model mặc định: **Locaith-v5.1-flash** (mới từ 16/12/2026; bản suy luận sâu: **Locaith-v5.1-SI**). Lựa chọn `locaith-v5-*` đã lưu tự chuyển sang bản v5.1 cùng bậc (từ 0.4.14). Đổi model: `/model`.
+
 Máy chủ / CI không tương tác: đặt `LOCAITH_API_KEY` thay cho `login` và dùng `locaith -p "…"` (xem «Chế độ in một lần»).
 
 ## Dùng trong phiên tương tác

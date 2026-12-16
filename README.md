@@ -1,10 +1,14 @@
 # Locaith AI Agent for VS Code
 
-English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.23`.
+English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.33`.
 
 > This repository contains the **source code** of Locaith AI Agent — the VS Code extension, the Chrome / Edge edition and the `locaith-cli` terminal app — together with the prebuilt release packages and their checksums. The source is published under the [Functional Source License](LICENSE) (FSL-1.1-ALv2); see [License](#license).
 
-## What's new in 0.7.23
+## What's new in 0.7.33
+
+- **New Locaith models: Locaith-v5.1-flash and Locaith-v5.1-SI** — now the default in VS Code, Chrome / Edge and the CLI: better at multi-step work and faster, calling several tools at once; same 1-million-token window and plan allowances. A saved Locaith-v5 choice moves to the v5.1 model of the same tier by itself (SI stays SI); the model picker tags the new models **New** and the start screen announces them. The shared-core improvements of locaith-cli 0.4.13 (fewer prompt-cache misses, larger and rarer history trims, a dropped answer retried once, Claude Code permission names) reach VS Code and Chrome / Edge too. Details: `CHANGELOG.md`.
+
+### Also in 0.7.23
 
 - **Share an artifact with a link on locaith.ai.** Every artifact card in the chat has a **Share link** button: after you confirm, the extension uploads exactly what the preview shows and copies a link like `https://locaith.ai/a/<code>` — anyone with it can open the artifact, no account needed. Click the button again to copy or open the link, update it to the latest version (same link) or stop sharing (the link stops working at once). It needs a Locaith account (Free is fine) and does not use the model allowance. On locaith.ai the artifact runs in a sandboxed frame with a strict policy of its own (no network, no forms, no access to locaith.ai). Details: `CHANGELOG.md`.
 
@@ -76,6 +80,7 @@ English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version
 - **Fixes** — a long link no longer makes text overlap in the Chrome edition; cancelling a queued message (×) puts it back in the prompt box instead of discarding it.
 ### Locaith CLI and licence
 
+- **Locaith CLI 0.4.14** — Locaith-v5.1-flash / Locaith-v5.1-SI by default; a saved `locaith-v5-*` model moves to the same tier of v5.1 (one notice; a project's settings file is never rewritten); `/model` marks new models; the footer keeps the model name on narrow terminals. `pip install -U locaith-cli`.
 - **Locaith CLI 0.4.13** — new models show up without a new release (each vendor is asked with your key, saved for the next start, plus a small catalog on locaith.ai) and a rejected key is reported in /model and doctor; permission rules understand Claude Code names (`Bash(...)`, `Read(...)` — before, a deny rule written that way blocked nothing); the footer context % counts toward the auto-compact point; fewer cache misses and fewer hidden calls per turn; a dropped connection mid-answer is retried once. `pip install -U locaith-cli`.
 - **Locaith CLI 0.4.12** — long runs on a Claude API key no longer rewrite the whole prompt cache on every call (the context-trimming fix of extension 0.7.26: a trim must free at least 15% of the context, otherwise one summary). `pip install -U locaith-cli`.
 - **Locaith CLI 0.4.11** — deleting Vietnamese text with Backspace removes one letter at a time again (a Backspace re-sent by the input method as `0x08` is no longer “delete the word”; decomposed-accent input methods that send several Backspaces per letter no longer eat the letters before it). `pip install -U locaith-cli`.
@@ -102,9 +107,9 @@ Search for **Locaith AI Agent** in VS Code Extensions, or run:
 
 ## Install from the VSIX
 
-Download [`locaith-agent-0.7.23.vsix`](releases/locaith-agent-0.7.23.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
+Download [`locaith-agent-0.7.33.vsix`](releases/locaith-agent-0.7.33.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
 
-`code --install-extension releases/locaith-agent-0.7.23.vsix`
+`code --install-extension releases/locaith-agent-0.7.33.vsix`
 
 The package manifest declares VS Code engine `^1.90.0` and publisher `LocaithAI`. The Marketplace README is English-first; the package also includes a Vietnamese guide. The package is about 13 MB because it bundles 835 open-source skills.
 

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ModelInfo, PermissionMode, ProviderSummary, ThinkingLevel, ViewState } from '../../../../src/shared/protocol';
 import { PICKER_THINKING_LEVELS } from '../../../../src/shared/protocol';
+import { isNewLocaithModel } from '../../../../src/shared/locaithModels';
 import { bus } from '../../bus';
 import { useApp } from '../../ctx';
 import { formatContextWindow, formatInt, formatPercent } from '../../format';
@@ -198,6 +199,8 @@ export function ModelPicker({ view, open, onToggle, onClose }: { view: ViewState
                           {m.label !== m.id && <span class="model-id">{m.id}</span>}
                         </span>
                         <span class="model-tags">
+                          {/* (0.7.33) Model Locaith mới ra mắt (cổng báo `created`, danh sách dựng sẵn ghi createdAt): nhãn «Mới» tới hết ~45 ngày. */}
+                          {p.account && isNewLocaithModel(m) && <span class="tag tag-new">{t('model.new')}</span>}
                           {m.tier && <span class={cx('tag', `tag-${m.tier}`)}>{t(TIER_KEY[m.tier])}</span>}
                           {m.contextWindow ? <span class="tag tag-ctx" title={t('model.ctx', { n: formatContextWindow(m.contextWindow, lang) })}>{formatContextWindow(m.contextWindow, lang)}</span> : null}
                         </span>

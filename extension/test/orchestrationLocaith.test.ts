@@ -80,7 +80,7 @@ describe('ProviderService — tóm tắt cho giao diện và cửa sổ ngữ c�
     const lo = s.find((x) => x.id === 'locaith')!;
     expect(lo).toMatchObject({ account: true, needsConsent: true, hasKey: true, builtin: true, keyFromEnv: false, label: 'Locaith AI Local' });
     expect(lo.keyUrl).toBeUndefined();
-    expect(lo.models.map((m) => m.id)).toEqual(['locaith-v5-flash', 'locaith-v5-si']);
+    expect(lo.models.map((m) => m.id)).toEqual(['locaith-v5.1-flash', 'locaith-v5.1-si']);
     for (const other of s.filter((x) => x.id !== 'locaith')) {
       expect(other.account).toBeUndefined();
       expect(other.needsConsent).toBeUndefined();

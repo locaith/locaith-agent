@@ -329,6 +329,8 @@ export class BrowserController {
         this.session.provider = pick.provider;
         this.session.model = pick.model;
       }
+      // (0.7.33) Cuộc trò chuyện cũ chạy model đã có bản thay thế (Locaith-v5 → v5.1): tiếp tục bằng bản thay thế cùng bậc.
+      this.session.model = (this.d.providers.canonicalModel(this.session.provider, this.session.model) || this.session.model);
       if (this.session.mode === 'bypass' && !this.d.config.allowBypass()) this.session.mode = 'default';
       Object.keys(this.session.artifacts).forEach((k) => this.seenArtifacts.add(k));
       this.view = { ...this.baseView(), ...this.meterPatch(p.transcript), transcript: p.transcript };
@@ -346,9 +348,25 @@ export class BrowserController {
 
   private pickDefaultProvider(): { provider: string; model: string } {
     const last = this.d.config.lastModel();
-    if (last && this.d.providers.has(last.provider)) return last;
+    if (last && this.d.providers.has(last.provider)) {
+      // (0.7.33) Model đã có bản thay thế (vd. Locaith-v5-flash → Locaith-v5.1-flash): dùng bản thay thế cùng bậc, ghi lại và báo MỘT lần.
+      const model = (this.d.providers.canonicalModel(last.provider, last.model) || last.model);
+      if (model !== last.model) {
+        void this.d.config.setLastModel(last.provider, model).catch(() => undefined);
+        if (!this.movedNotified) {
+          this.movedNotified = true;
+          const label = this.d.providers.modelInfo(last.provider, model)?.label ?? model;
+          this.pendingNotice = this.lang === 'vi' ? `Đã chuyển sang ${label} — model mới của Locaith: làm việc nhiều bước tốt hơn và xong nhanh hơn.` : `Switched to ${label} — Locaith’s new model: better at multi-step work and faster.`;
+        }
+      }
+      return { provider: last.provider, model };
+    }
     return { provider: 'anthropic', model: this.d.providers.defaultModel('anthropic') };
   }
+
+  /** (0.7.33) Báo «đã chuyển sang model mới» chờ tới khi giao diện dựng xong (khung chat có thể chưa mở lúc chọn model). */
+  private pendingNotice: string | undefined;
+  private movedNotified = false;
 
   private freshSession(): SessionState {
     const pick = this.pickDefaultProvider();
@@ -756,6 +774,10 @@ export class BrowserController {
       case 'ready': {
         this.stats.ready++;
         await this.sendInit(this.view.screen);
+        if (this.pendingNotice) {
+          this.toast('info', this.pendingNotice);
+          this.pendingNotice = undefined;
+        }
         // Giao diện đã dựng xong: giao các lần chèn vào ô nhập đã phải chờ (menu chuột phải lúc khung chat mới mở).
         this.uiReady = true;
         const queued = this.queuedInserts.splice(0);
@@ -1088,6 +1110,8 @@ export class BrowserController {
       this.session.provider = pick.provider;
       this.session.model = pick.model;
     }
+    // (0.7.33) Cuộc trò chuyện cũ chạy model đã có bản thay thế (Locaith-v5 → v5.1): tiếp tục bằng bản thay thế cùng bậc.
+    this.session.model = (this.d.providers.canonicalModel(this.session.provider, this.session.model) || this.session.model);
     if (this.session.mode === 'bypass' && !this.d.config.allowBypass()) this.session.mode = 'default';
     this.scope.reset();
     this.pinnedTabId = undefined;
@@ -1329,6 +1353,8 @@ export class BrowserController {
         this.session.provider = pick.provider;
         this.session.model = pick.model;
       }
+      // (0.7.33) Cuộc trò chuyện cũ chạy model đã có bản thay thế (Locaith-v5 → v5.1): tiếp tục bằng bản thay thế cùng bậc.
+      this.session.model = (this.d.providers.canonicalModel(this.session.provider, this.session.model) || this.session.model);
       if (this.session.mode === 'bypass' && !this.d.config.allowBypass()) this.session.mode = 'default';
       this.scope.reset();
       this.pinnedTabId = undefined;

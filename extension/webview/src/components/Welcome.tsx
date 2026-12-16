@@ -1,4 +1,5 @@
 import type { ViewState } from '../../../src/shared/protocol';
+import { LOCAITH_MODEL_FLASH, locaithNewsActive } from '../../../src/shared/locaithModels';
 import { bus } from '../bus';
 import { useApp } from '../ctx';
 import { post } from '../vscode';
@@ -36,6 +37,24 @@ export function Welcome({ view, hasAnyKey }: { view: ViewState; hasAnyKey: boole
       </div>
     ) : null;
 
+  // (0.7.33) Thông báo model Locaith mới (tới hết 31/01/2027): ai cũng thấy ở màn chào; người đã đăng nhập Locaith mà đang dùng model khác có nút dùng thử.
+  const locaithProvider = view.providers.find((p) => p.account);
+  const newsCallout = locaithNewsActive() ? (
+    <div class="callout callout-news" data-testid="welcome-news">
+      <div class="callout-title">
+        <LogoMark size={16} />
+        {t('welcome.news.title')}
+        <span class="tag tag-new">{t('model.new')}</span>
+      </div>
+      <p class="callout-body">{t('welcome.news.body')}</p>
+      {locaithProvider && locaithProvider.hasKey && !onLocaith ? (
+        <Button variant="secondary" onClick={() => post({ type: 'set_model', provider: locaithProvider.id, model: LOCAITH_MODEL_FLASH })}>
+          {t('welcome.news.try')}
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <div class="welcome">
       <div class="welcome-logo">
@@ -44,6 +63,7 @@ export function Welcome({ view, hasAnyKey }: { view: ViewState; hasAnyKey: boole
       <h1 class="welcome-title">{t('welcome.title')}</h1>
       <p class="welcome-sub">{t(isBrowser ? 'welcome.sub.browser' : 'welcome.sub')}</p>
       {onLocaith && <p class="welcome-locaith">{t('welcome.locaith')}</p>}
+      {newsCallout}
       {/* Đã có «khoá» (thật ra là chế độ demo) mà chưa có khoá riêng: lời mời đứng TRƯỚC các câu gợi ý — chưa có mô hình thật thì gợi ý chưa dùng được. */}
       {hasAnyKey && accountCallout}
 

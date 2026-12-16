@@ -47,3 +47,26 @@ describe('khung chào: dòng tài khoản / nhà cung cấp', () => {
     }
   });
 });
+
+describe('(0.4.14) khung chào: thông báo model Locaith mới', () => {
+  const at = (now: number, lang: 'vi' | 'en' = 'vi'): string => {
+    setLang(lang);
+    try {
+      return renderWelcome({ version: '0.4.14', lang, theme, width: 100, height: 40, status: status({}), cwd: '/work/demo', tipIndex: 0, now }).join('\n');
+    } finally {
+      setLang('vi');
+    }
+  };
+  it('hiện dưới khung tới hết 31/01/2027 (giờ Việt Nam), cả hai ngôn ngữ, chỉ cách đổi model', () => {
+    const vi = at(Date.UTC(2026, 11, 16, 3));
+    expect(vi).toContain('Mới: Locaith-v5.1-flash và Locaith-v5.1-SI');
+    expect(vi).toContain('/model');
+    expect(vi.indexOf('Mới: Locaith-v5.1-flash')).toBeGreaterThan(vi.lastIndexOf('╯'));
+    expect(at(Date.UTC(2027, 0, 31, 16), 'en')).toContain('New: Locaith-v5.1-flash and Locaith-v5.1-SI');
+  });
+  it('hết hạn thì thôi; khung gọn (in lại sau /clear) không lặp lại thông báo', () => {
+    expect(at(Date.UTC(2027, 0, 31, 17))).not.toContain('Locaith-v5.1-SI');
+    const compact = renderWelcome({ version: '0.4.14', lang: 'vi', theme, width: 100, status: status({}), cwd: '/w', tipIndex: 0, compact: true, now: Date.UTC(2026, 11, 20) }).join('\n');
+    expect(compact).not.toContain('Mới: Locaith-v5.1');
+  });
+});

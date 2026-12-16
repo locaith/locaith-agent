@@ -35,7 +35,7 @@ COMMON OPTIONS
   --output-format <f>           text (default) | json | stream-json   (with -p)
   -c, --continue                continue the most recent session in this folder
   -r, --resume [id|number|word] resume a session (nothing after -r: pick from a list; or a number, a word of the title, an id)
-  --model <id>                  model (default locaith-v5-flash; also: locaith-v5-si)
+  --model <id>                  model (default locaith-v5.1-flash; also: locaith-v5.1-si)
   --permission-mode <m>         default | acceptEdits | plan | bypassPermissions
   --allow none|reads|all        (old CLI 0.3.x name: none = plan, reads = default, all = bypassPermissions)
   --allowedTools <rules>        e.g. "Bash(npm test:*)" "Read"      (also --disallowedTools)
@@ -73,7 +73,7 @@ TUỲ CHỌN THƯỜNG DÙNG
   --output-format <f>           text (mặc định) | json | stream-json   (đi với -p)
   -c, --continue                tiếp tục phiên gần nhất của thư mục này
   -r, --resume [id|số|từ khoá]  mở lại một phiên (không gõ gì sau -r: chọn từ danh sách; hoặc gõ số, từ trong tiêu đề, mã)
-  --model <id>                  model (mặc định locaith-v5-flash; còn locaith-v5-si)
+  --model <id>                  model (mặc định locaith-v5.1-flash; còn locaith-v5.1-si)
   --permission-mode <m>         default | acceptEdits | plan | bypassPermissions
   --allow none|reads|all        (tên cũ của CLI 0.3.x: none = plan, reads = default, all = bypassPermissions)
   --allowedTools <luật>         ví dụ "Bash(npm test:*)" "Read"      (và --disallowedTools)

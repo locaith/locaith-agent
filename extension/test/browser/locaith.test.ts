@@ -235,7 +235,7 @@ describe('bản trình duyệt + mô hình Locaith: tài khoản tuỳ chọn', 
     expect(v.locaith).toMatchObject({ accepted: false, card: false });
     const loc = v.providers.find((p) => p.id === LOCAITH_PROVIDER_ID)!;
     expect(loc).toMatchObject({ account: true, hasKey: false });
-    expect(loc.models.map((m) => m.id)).toEqual(expect.arrayContaining(['locaith-v5-flash', 'locaith-v5-si']));
+    expect(loc.models.map((m) => m.id)).toEqual(['locaith-v5.1-flash', 'locaith-v5.1-si']); // (0.7.33) thế hệ v5 có bản thay thế: không hiện để chọn
     // chưa có khoá nào: phiên rơi về chế độ demo (như trước 0.7.10), không phải Locaith
     expect(v.provider).not.toBe(LOCAITH_PROVIDER_ID);
     expect(rig.gw.others.length + rig.gw.chat.length).toBe(0); // chưa đăng nhập thì không gọi cổng
@@ -274,7 +274,7 @@ describe('bản trình duyệt + mô hình Locaith: tài khoản tuỳ chọn', 
     expect(v.account).toMatchObject({ status: 'signedIn', optional: true, user: { email: 'a@example.com' } });
     expect(v.providers.find((p) => p.id === LOCAITH_PROVIDER_ID)).toMatchObject({ hasKey: true, account: true });
     expect(v.provider).toBe(LOCAITH_PROVIDER_ID);
-    expect(v.model).toBe('locaith-v5-flash');
+    expect(v.model).toBe('locaith-v5.1-flash');
     expect(rig.toasts().join('\n')).toMatch(/Đã kết nối tài khoản Locaith/);
     // mã nằm trong chrome.storage (không mã hoá, như khoá API) nhưng KHÔNG nằm trong bất kỳ thông điệp nào gửi tới giao diện
     expect(JSON.stringify(rig.messages)).not.toContain(token);

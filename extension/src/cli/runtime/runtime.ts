@@ -230,7 +230,8 @@ export class Runtime implements CliRuntime {
     let target: { provider: string; model: string };
     if (opts.model?.trim() || this.providers.overridden) target = this.providers.pickInitial(opts.model);
     else {
-      const saved = (this.store.get<string>('model', '') || this.store.get<string>('defaultModel', '')).trim();
+      const savedKey = this.store.get<string>('model', '').trim() ? 'model' : 'defaultModel';
+      const saved = this.store.get<string>(savedKey, '').trim();
       try {
         target = this.providers.pickInitial(saved || undefined);
       } catch (err) {
@@ -238,7 +239,21 @@ export class Runtime implements CliRuntime {
         this.logger.log('warn', `Mô hình đã lưu «${saved}» không dùng được (${err instanceof Error ? err.message : err}) — dùng mặc định.`);
         target = this.providers.pickInitial(undefined);
       }
+      // (0.4.14) Model đã lưu có bản thay thế (Locaith-v5 → v5.1): dùng bản thay thế cùng bậc, báo một lần và lưu lại (chỉ cài đặt cấp người dùng).
+      const next = this.providers.canonicalModel(target.provider, target.model);
+      if (saved && next !== target.model) {
+        this.startupNotices.push(this.tr('modelSuperseded', { from: this.providers.modelLabel(target.provider, target.model), to: this.providers.modelLabel(target.provider, next) }));
+        if (this.store.isUserSet(savedKey)) {
+          try {
+            this.store.set(savedKey, `${target.provider}:${next}`, 'user');
+          } catch (err) {
+            this.logger.log('debug', `Không lưu được model mới: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+      }
     }
+    // Cờ --model hay cài đặt đều vậy: model thế hệ trước (cổng vẫn phục vụ) chạy bằng bản thay thế cùng bậc.
+    target = { ...target, model: this.providers.canonicalModel(target.provider, target.model) };
 
     this.host = new CliToolHost({
       cwd: this.cwd,
@@ -1467,6 +1482,8 @@ export class Runtime implements CliRuntime {
     const found = await this.repo.find(idOrPrefix);
     const loaded: LoadedSession | null = await this.repo.load(found.id);
     if (!loaded) throw new Error(this.tr('sessionOpenFailed', { id: found.id }));
+    // (0.4.14) Phiên cũ chạy model đã có bản thay thế (Locaith-v5 → v5.1): tiếp tục bằng bản thay thế cùng bậc.
+    loaded.session.model = this.providers.canonicalModel(loaded.session.provider, loaded.session.model);
     await this.swapSession(loaded.session, loaded.transcript, reason, { silent });
   }
 

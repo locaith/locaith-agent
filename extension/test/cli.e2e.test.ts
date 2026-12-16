@@ -29,7 +29,7 @@ beforeAll(async () => {
     req.on('end', () => {
       if ((req.url ?? '').includes('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ object: 'list', data: [{ id: 'locaith-v5-flash', object: 'model' }] }));
+        return res.end(JSON.stringify({ object: 'list', data: [{ id: 'locaith-v5.1-flash', object: 'model' }, { id: 'locaith-v5-flash', object: 'model', superseded_by: 'locaith-v5.1-flash' }] }));
       }
       const j = JSON.parse(body || '{}');
       calls.push({ model: j.model, tools: (j.tools ?? []).map((t: { function?: { name?: string } }) => t.function?.name), hasToolResult: JSON.stringify(j.messages ?? []).includes('tool_call_id') });
@@ -99,11 +99,11 @@ describe('Locaith CLI — chạy đầu-cuối với API tương thích OpenAI',
     expect(r.err.trim()).toBe(''); // không crash, không cảnh báo
     expect(r.code).toBe(0);
     const j = JSON.parse(r.out);
-    expect(j).toMatchObject({ ok: true, stopReason: 'end_turn', turns: 2, model: 'locaith-v5-flash' });
+    expect(j).toMatchObject({ ok: true, stopReason: 'end_turn', turns: 2, model: 'locaith-v5.1-flash' });
     expect(j.text).toBe('Tệp có 2 dòng: ALPHA và BETA.');
     const calls = (globalThis as Record<string, unknown>).__cliCalls as Record<string, unknown>[];
     expect(calls).toHaveLength(2);
-    expect(calls[0].model).toBe('locaith-v5-flash');
+    expect(calls[0].model).toBe('locaith-v5.1-flash');
     expect(calls[0].tools).toEqual(expect.arrayContaining(['read_file']));
     expect(calls[1].hasToolResult).toBe(true); // lượt 2 phải mang kết quả công cụ về cho model
   });

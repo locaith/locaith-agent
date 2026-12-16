@@ -1,4 +1,11 @@
-# Locaith-v5 models (AI Local) in VS Code and in Chrome / Edge
+# Locaith models (AI Local) in VS Code and in Chrome / Edge
+
+**Since 0.7.33 (16/12/2026) the current models are Locaith-v5.1-flash and Locaith-v5.1-SI.** They replace Locaith-v5-flash and Locaith-v5-SI at the same
+tiers: the gateway still answers the v5 names for older builds, but lists v5.1 first and marks each v5 entry `superseded_by` its v5.1 successor; this
+build then hides the v5 entries from the model picker and moves a remembered v5 choice — the last model, a reopened conversation, a CLI setting or
+`--model` — to the v5.1 model of the same tier (never from SI down to flash), once, with one line saying so. The next generation only needs the gateway
+to mark `superseded_by`. The new models carry a **New** tag in the picker and the start screen announces them until 31/01/2027. Context window (1M),
+output cap and plan allowances are unchanged. Everything below about "Locaith-v5" applies to v5.1 the same way.
 
 From **0.6.0** the extension has a model family of its own, **AI Local**: **Locaith-v5-flash** (fast) and **Locaith-v5-SI** (deep reasoning). They work with your Locaith
 account — **no API key** — and have a **1-million-token context window**. A new user with no API key starts on `Locaith-v5-flash`; if you already use another provider your
@@ -19,7 +26,7 @@ This page is what *you* see and what happens to your data. The service-side cont
 
 | Where | What |
 | --- | --- |
-| Model picker (and *Locaith AI: Select model*) | a **Locaith AI Local** group at the top with `Locaith-v5-flash` and `Locaith-v5-SI` (1M tokens). While the data notice is not accepted the group carries a *Data notice not accepted* badge |
+| Model picker (and *Locaith AI: Select model*) | a **Locaith AI Local** group at the top with `Locaith-v5.1-flash` and `Locaith-v5.1-SI` (1M tokens, tagged **New** until about 45 days after release). While the data notice is not accepted the group carries a *Data notice not accepted* badge |
 | First time you use it | a **data notice card at the end of the conversation** (not a VS Code pop-up). Your message goes back into the input box; nothing is sent until you press **Agree and use** |
 | When the service is full | a slim amber strip above the input — **queue**, see below |
 | When the service says no | a normal error notice in the service's own words (daily quota, too many requests, maintenance…) |

@@ -3,6 +3,7 @@
 import type { RuntimeStatus } from '../runtime/contract';
 import { t as tr, type Lang } from '../i18n';
 import { middleEllipsis } from './format';
+import { locaithNewsActive } from '../../shared/locaithModels';
 import { LOGO_ASCII, LOGO_ROWS, LOGO_SMALL_ASCII, LOGO_SMALL_ROWS, LOGO_SMALL_WIDTH, LOGO_WIDTH } from './logoArt';
 import './strings';
 import type { Theme } from './theme';
@@ -22,6 +23,8 @@ export interface WelcomeInfo {
   tipIndex?: number;
   /** Bỏ khung (ví dụ in lại sau /clear). */
   compact?: boolean;
+  /** Giờ hiện tại (Unix ms) — chỉ để kiểm thử dòng thông báo model mới; mặc định Date.now(). */
+  now?: number;
 }
 
 const TIP_KEYS = ['banner.tip1', 'banner.tip2', 'banner.tip3', 'banner.tip4', 'banner.tip5', 'banner.tip6', 'banner.tip7'];
@@ -98,5 +101,9 @@ export function renderWelcome(i: WelcomeInfo): string[] {
   const framed = box(['', ...body, ''], W, th, { border: th.faint });
   const tips = wrapAnsi(th.faint(tr('tui.banner.tips')), W - 3, { first: '  ', rest: '  ' });
   const tip = wrapAnsi(th.muted(i.tipIndex === undefined ? pickTip() : pickTip(i.tipIndex)), W - 3, { first: '  ', rest: '  ' });
-  return i.compact ? [...body.map((l) => '  ' + l), ...tip] : [...framed, ...tips, ...tip];
+  // (0.4.14) Thông báo model Locaith mới (tới hết 31/01/2027), ngay dưới khung, trước các mẹo.
+  const news = locaithNewsActive(i.now ?? Date.now())
+    ? wrapAnsi(th.brand(th.bold(tr('tui.banner.newsTitle'))) + ' ' + th.muted(tr('tui.banner.newsBody')), W - 3, { first: '  ', rest: '  ' })
+    : [];
+  return i.compact ? [...body.map((l) => '  ' + l), ...tip] : [...framed, ...news, ...tips, ...tip];
 }

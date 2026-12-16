@@ -11,7 +11,7 @@ import type { ChatMessage } from '../../core/types';
 import type { SessionSummary, TItem } from '../../shared/protocol';
 import { BaseSessionStore, type PersistedSession, type StoreIO } from '../../shared/sessionStore';
 import { rebuildTranscript, reconcileTranscript } from '../../shared/transcriptRebuild';
-import { LOCAITH_PROVIDER_ID } from '../../core/providers/locaithGateway';
+import { LOCAITH_MODEL_FLASH, LOCAITH_PROVIDER_ID } from '../../core/providers/locaithGateway';
 import { t as cliT } from '../i18n';
 import { pathKey, writeFileAtomicAsync } from './util';
 
@@ -193,7 +193,7 @@ export class SessionRepo {
           const session = newSession({
             id: j.id,
             provider: LOCAITH_PROVIDER_ID,
-            model: typeof j.model === 'string' && j.model ? j.model : 'locaith-v5-flash',
+            model: typeof j.model === 'string' && j.model ? j.model : LOCAITH_MODEL_FLASH,
             title: (j.title ?? '').trim() || 'Cuộc trò chuyện',
             createdAt: upd,
             updatedAt: upd,

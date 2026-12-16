@@ -17,6 +17,8 @@ export interface RawModel {
   maxOutputTokens?: number;
   /** (lane:sessions-ux) Giá USD / 1 triệu token nếu API danh sách model trả về (OpenRouter: `pricing.prompt/completion` theo token). */
   pricing?: { inputPerM: number; outputPerM: number };
+  /** (0.7.33) Id của model thay thế (cổng Locaith: `superseded_by`). */
+  supersededBy?: string;
 }
 
 /** (lane:sessions-ux) Đọc `pricing` kiểu OpenRouter (chuỗi USD mỗi token) → USD / 1 triệu token. Giá thiếu, âm, không phải số → bỏ (không đoán). */
@@ -43,6 +45,7 @@ function toInfo(m: RawModel): ModelInfo {
   if (m.contextWindow) info.contextWindow = m.contextWindow;
   if (m.maxOutputTokens) info.maxOutputTokens = m.maxOutputTokens;
   if (m.pricing) info.pricing = m.pricing; // (lane:sessions-ux)
+  if (m.supersededBy && m.supersededBy !== m.id) info.supersededBy = m.supersededBy;
   return info;
 }
 

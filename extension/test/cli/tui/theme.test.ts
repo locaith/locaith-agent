@@ -96,6 +96,15 @@ describe('widgets', () => {
     expect(wide).toContain('ngữ cảnh 85%');
     expect(wide).toContain('tự nhận chỉnh sửa');
   });
+  it('(0.4.14) footer hẹp: gợi ý phím thường trực bị cắt trước, tên model (dài như locaith-v5.1-flash) còn tới cùng; thông báo tạm vẫn được hiện đủ', () => {
+    const st = { model: 'locaith-v5.1-flash', gitBranch: 'main', mode: 'default', context: { tokens: 1, window: 100, percent: 4 } } as never;
+    const narrow = stripAnsi(renderFooter({ width: 50, theme: th, status: st, running: false, empty: false, expanded: false }));
+    expect(narrow).toContain('locaith-v5.1-flash');
+    expect(stringWidth(narrow)).toBeLessThanOrEqual(49);
+    expect(narrow).not.toContain('⎇ main'); // phần phụ vẫn bị bỏ trước
+    const toast = stripAnsi(renderFooter({ width: 50, theme: th, status: st, running: false, empty: false, expanded: false, toast: { level: 'warn', text: 'Lệnh này chỉ chạy khi trợ lý rảnh' } }));
+    expect(toast).toContain('Lệnh này chỉ chạy khi trợ lý rảnh');
+  });
   it('spinner: số giây, token, từ khoá; không vượt độ rộng', () => {
     const s = stripAnsi(renderSpinner({ theme: th, width: 80, lang: 'vi', frame: 3, elapsedMs: 12_000, tokens: 1234, label: 'Đang xử lý' }));
     expect(s).toContain('Đang xử lý…');

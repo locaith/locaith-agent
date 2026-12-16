@@ -170,10 +170,12 @@ export function renderFooter(o: FooterOptions): string {
     left = parts.join(sep);
   }
   if (left) left = '  ' + left;
-  // bớt phần phải cho vừa
+  // bớt phần phải cho vừa — (0.4.14) khi bên trái chỉ là gợi ý phím thường trực thì giữ tên model tới cùng (cắt bớt gợi ý); thông báo/cảnh báo
+  // tạm thời (toast, Ctrl+C lần hai…) vẫn được ưu tiên hiện đủ chữ như trước.
   let r = right.slice();
   const fit = (): boolean => stringWidth(left) + 2 + stringWidth(r.join(sep)) <= W;
-  while (r.length && !fit()) r.pop();
+  const urgent = !!(o.toast || o.ctrlCArmed || o.ctrlDArmed || o.esc2Armed);
+  while (r.length > (urgent ? 0 : 1) && !fit()) r.pop();
   const rs = r.join(sep);
   if (!fit()) left = truncateAnsi(left, Math.max(0, W - stringWidth(rs) - 1));
   const gap = Math.max(1, W - stringWidth(left) - stringWidth(rs));

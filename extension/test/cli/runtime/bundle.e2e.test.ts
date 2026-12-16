@@ -32,7 +32,7 @@ beforeAll(async () => {
       const url = req.url ?? '';
       if (url.includes('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ object: 'list', data: [{ id: 'locaith-v5-flash', object: 'model' }] }));
+        return res.end(JSON.stringify({ object: 'list', data: [{ id: 'locaith-v5.1-flash', object: 'model' }, { id: 'locaith-v5-flash', object: 'model', superseded_by: 'locaith-v5.1-flash' }] }));
       }
       if (url.endsWith('/account') || url.endsWith('/consent')) {
         res.writeHead(404, { 'content-type': 'application/json' });
@@ -109,10 +109,10 @@ const { createRuntime } = require(${JSON.stringify(bundle)});
     expect(Date.now() - t0).toBeLessThan(30_000);
     const j = JSON.parse(r.out.trim().split('\n').pop()!);
     expect(j.text).toContain('ALPHA và BETA.');
-    expect(j).toMatchObject({ provider: 'locaith', model: 'locaith-v5-flash' });
+    expect(j).toMatchObject({ provider: 'locaith', model: 'locaith-v5.1-flash' });
     expect(j.usage.input).toBeGreaterThan(0);
     expect(calls.length).toBeGreaterThanOrEqual(2);
-    expect(calls[0]).toMatchObject({ auth: 'Bearer lat_' + 'x'.repeat(43), client: 'cli/5.5.5', model: 'locaith-v5-flash' });
+    expect(calls[0]).toMatchObject({ auth: 'Bearer lat_' + 'x'.repeat(43), client: 'cli/5.5.5', model: 'locaith-v5.1-flash' });
     const { readdirSync } = await import('node:fs');
     expect(readdirSync(path.join(dir, 'home', '.locaith', 'sessions')).filter((f) => f !== 'index.json').length).toBe(1);
   }, 60_000);

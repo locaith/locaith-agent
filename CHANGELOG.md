@@ -1,6 +1,28 @@
 # Changelog
 
 
+## 0.7.33 - 2026-12-16
+
+- **New Locaith models: Locaith-v5.1-flash and Locaith-v5.1-SI.** They are now the default Locaith models in VS Code and Chrome / Edge: better at multi-step work (coding, running commands, long tasks) and faster, calling several tools at once. Same 1-million-token context window, same plan allowances.
+  - A remembered Locaith-v5 choice (the last model, a reopened conversation) moves by itself to the v5.1 model of the same tier — SI stays SI — and the chat says so once. The v5 entries no longer appear in the model picker; the gateway still answers them for older builds.
+  - The model picker tags the new models **New**, and the start screen announces them until 31/01/2027, with a one-click switch for a signed-in user who is on another model.
+  - In general: a model-list entry the Locaith gateway marks `superseded_by` is hidden when its successor is listed, and a saved choice follows the successor, so the next generation needs no new release.
+- **The shared-core changes released in locaith-cli 0.4.13 now reach VS Code and Chrome / Edge:**
+  - Project instructions and memory are taken once per session (refreshed after each compaction), so a `remember` in the middle of a run no longer changes the system prompt and makes the whole conversation miss the prompt cache. The independent checker no longer runs after a quick one-file edit or after `remember`.
+  - On context windows of 400k or less, an early trim of old tool results must free at least a quarter of the compact point (fewer, larger history edits); the summary of a long session reads more of its middle.
+  - An answer whose connection drops mid-way is retried once. `read_file` stops at about 32k characters on a line boundary and says where to continue; very long command output keeps more of the end.
+  - Permission rules written with Claude Code tool names (`Bash(npm test:*)`, `Read(.env*)`, `Edit(src/**)`) match.
+  - Newer model families (Claude 5+, GPT-6+, Gemini 3+) get their real context window when a vendor's list does not give it, instead of 128K.
+  - An MCP server that exits while a request is being written to it is reported as a failed request.
+- Chrome / Edge: no new permissions; the manifest differs from 0.7.32 only in its version.
+
+## locaith-cli 0.4.14 - 2026-12-16 (PyPI)
+
+- **New Locaith models: Locaith-v5.1-flash and Locaith-v5.1-SI**, now the default. A saved `locaith-v5-*` model (setting, `--model`, a resumed session) runs on the v5.1 model of the same tier; a user-level setting is updated once, with a one-line notice; a project's `.locaith/settings.json` is never rewritten. `/model` marks the new models "new", and the start screen announces them until 31/01/2027.
+- locaith-cli 0.4.13 already lists the new models (from the gateway and `locaith.ai/cli/models.json`); 0.4.14 makes them the default and moves old choices.
+- The footer keeps the model name on a narrow terminal (the key hints are shortened first); a temporary notice still shows in full.
+- `pip install -U locaith-cli`.
+
 ## locaith-cli 0.4.13 - 2026-12-16 (PyPI)
 
 - **New models show up without a new release.** `/model` asks each vendor for its model list with your own key, in parallel (before: one vendor after another, up to 4 s each), and the lists are saved in `~/.locaith/cache` so the next start has them at once. A small catalog at `https://locaith.ai/cli/models.json` (fetched at most every 12 hours, ETag, data only, checked field by field) fills in labels and context windows for vendors whose API does not give them, and keeps the built-in list current. Turn it off with `LOCAITH_NO_REMOTE_CATALOG=1` or `"models.remoteCatalog": false`. The built-in Claude list now has Claude Fable 5.2.

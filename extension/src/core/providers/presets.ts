@@ -7,7 +7,15 @@
  */
 
 import type { ModelInfo, ProviderFlavor, ProviderKind } from '../types';
-import { LOCAITH_CONTEXT_WINDOW, LOCAITH_GATEWAY_URL, LOCAITH_MAX_OUTPUT_TOKENS, LOCAITH_MODEL_FLASH, LOCAITH_MODEL_SI, LOCAITH_PROVIDER_ID } from './locaithGateway';
+import {
+  LOCAITH_CONTEXT_WINDOW,
+  LOCAITH_GATEWAY_URL,
+  LOCAITH_MAX_OUTPUT_TOKENS,
+  LOCAITH_MODEL_FLASH,
+  LOCAITH_MODEL_SI,
+  LOCAITH_PROVIDER_ID,
+  LOCAITH_V51_RELEASED_AT,
+} from './locaithGateway';
 
 export interface ProviderPreset {
   id: string;
@@ -134,7 +142,8 @@ export const BUILTIN_PRESETS: ProviderPreset[] = [
 ];
 
 /**
- * Nhà cung cấp dùng TÀI KHOẢN Locaith thay cho khoá API: họ AI Local (Locaith-v5-flash, Locaith-v5-SI) chạy qua cổng của Locaith.
+ * Nhà cung cấp dùng TÀI KHOẢN Locaith thay cho khoá API: họ AI Local (Locaith-v5.1-flash, Locaith-v5.1-SI) chạy qua cổng của Locaith.
+ * (0.7.33) Hai id v5 nằm cuối danh sách, có `supersededBy`: không hiện để chọn, lựa chọn cũ tự chuyển sang v5.1 cùng bậc, vẫn tra được thông số.
  * Tách khỏi BUILTIN_PRESETS vì chỉ có nghĩa khi nơi chạy cấp được token đăng nhập (xem ProviderRegistryOptions.account).
  * Cùng cổng với Chrome/Edge và locaith.ai: hợp đồng trong docs/LOCAITH-MODELS.md.
  */
@@ -153,8 +162,10 @@ export const ACCOUNT_PRESETS: ProviderPreset[] = [
     defaultModel: LOCAITH_MODEL_FLASH,
     fastModelHint: [/flash/i],
     fallbackModels: [
-      { id: LOCAITH_MODEL_FLASH, label: 'Locaith-v5-flash', tier: 'fast', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true },
-      { id: LOCAITH_MODEL_SI, label: 'Locaith-v5-SI', tier: 'top', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true },
+      { id: LOCAITH_MODEL_FLASH, label: 'Locaith-v5.1-flash', tier: 'fast', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true, createdAt: LOCAITH_V51_RELEASED_AT },
+      { id: LOCAITH_MODEL_SI, label: 'Locaith-v5.1-SI', tier: 'top', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true, createdAt: LOCAITH_V51_RELEASED_AT },
+      { id: 'locaith-v5-flash', label: 'Locaith-v5-flash', tier: 'fast', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true, supersededBy: LOCAITH_MODEL_FLASH },
+      { id: 'locaith-v5-si', label: 'Locaith-v5-SI', tier: 'top', contextWindow: LOCAITH_CONTEXT_WINDOW, maxOutputTokens: LOCAITH_MAX_OUTPUT_TOKENS, reasoning: true, supersededBy: LOCAITH_MODEL_SI },
     ],
   },
 ];
@@ -189,7 +200,7 @@ export function presetById(id: string): ProviderPreset | undefined {
  */
 export function knownContextWindow(modelId: string): number | undefined {
   const id = modelId.toLowerCase();
-  if (/^locaith-v5-/.test(id)) return LOCAITH_CONTEXT_WINDOW;
+  if (/^locaith-v\d+(?:\.\d+)?-/.test(id)) return LOCAITH_CONTEXT_WINDOW;
   if (/^deepseek-(flash|v4|v4\.\d)/.test(id)) return M;
   // (0.4.13) Họ model mà mọi bản đã biết đều có cửa sổ 1M: model mới cùng họ (chưa có trong danh sách dựng sẵn / danh mục từ xa) không bị coi là 128K
   // — coi nhầm thì ngưỡng nén tụt từ 400k xuống ~100k và phiên dài bị nén liên tục. Họ mới hơn mà nhỏ hơn thì danh sách thật của hãng sẽ nói đúng.

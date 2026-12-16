@@ -344,6 +344,11 @@ export interface ModelInfo {
   /** Unix ms; dùng để xếp mới nhất lên đầu. */
   createdAt?: number;
   note?: string;
+  /**
+   * (0.7.33) Model này đã có bản thay thế (cổng Locaith báo `superseded_by`, hoặc danh sách dựng sẵn ghi): hãng vẫn phục vụ nó cho bản cũ
+   * của ứng dụng, còn ở đây nó bị ẩn khỏi danh sách chọn và lựa chọn đã lưu tự chuyển sang bản thay thế (xem catalog.visibleModels / successorIn).
+   */
+  supersededBy?: string;
   /** (lane:sessions-ux) Giá niêm yết USD / 1 triệu token, CHỈ khi hãng trả trong danh sách model (vd. OpenRouter). Thiếu = không biết giá. */
   pricing?: { inputPerM: number; outputPerM: number };
 }

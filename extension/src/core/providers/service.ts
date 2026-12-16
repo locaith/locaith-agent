@@ -5,7 +5,7 @@
 
 import type { LLMProvider, LogLevel, ModelInfo } from '../types';
 import type { ProviderSummary } from '../../shared/protocol';
-import type { ModelCatalog } from './catalog';
+import { visibleModels, type ModelCatalog } from './catalog';
 import { DEMO_MODELS, DEMO_PROVIDER_ID, DemoProvider } from './demo';
 import { knownContextWindow } from './presets';
 import { ProviderRegistry, type AccountProviderHooks, type CustomProviderConfig } from './registry';
@@ -85,7 +85,7 @@ export class ProviderService {
         keyUrl: d.keyUrl,
         // Tài khoản Locaith: không có ô nhập khoá. `needsConsent` = ĐÃ đăng nhập nhưng chưa đồng ý thông báo dữ liệu → chưa được tính vào kho điều phối/failover.
         ...(d.account ? { account: true, needsConsent: d.hasKey && !!this.deps.account?.guard?.() } : {}),
-        models: peek?.models ?? d.fallbackModels,
+        models: peek?.models ?? visibleModels(d.fallbackModels),
         modelSource: peek?.source ?? 'fallback',
         modelError: peek?.error,
       });
@@ -131,6 +131,18 @@ export class ProviderService {
 
   defaultModel(providerId: string): string {
     return this.registry.defaultModel(providerId);
+  }
+
+  /**
+   * (0.7.33) Model sẽ dùng thay cho lựa chọn đã lưu, KHÔNG gọi mạng: model đã có bản thay thế (cổng báo `superseded_by`, hoặc danh sách
+   * dựng sẵn ghi) → bản thay thế cùng bậc, ví dụ locaith-v5-si → locaith-v5.1-si. Còn lại trả nguyên.
+   */
+  canonicalModel(providerId: string, model: string): string {
+    try {
+      return this.registry.catalog.successor(providerId, model);
+    } catch {
+      return model;
+    }
   }
 
   /** Model đã lưu mà hãng không còn cung cấp → thay bằng mặc định (không để lỗi 404 nổ ở lượt gọi thật). */

@@ -716,10 +716,26 @@ export class ChatController implements vscode.Disposable {
 
   private pickDefaultProvider(): { provider: string; model: string } {
     const configured = this.d.config.defaultModelSetting();
-    if (configured && this.d.providers.has(configured.provider)) return configured;
+    // (0.7.33) Model đã có bản thay thế (vd. Locaith-v5-flash → Locaith-v5.1-flash): dùng bản thay thế cùng bậc. Cài đặt của người dùng không bị ghi đè.
+    if (configured && this.d.providers.has(configured.provider)) return { ...configured, model: (this.d.providers.canonicalModel(configured.provider, configured.model) || configured.model) };
     const last = this.d.context.globalState.get<{ provider: string; model: string }>('locaithAgent.lastModel');
-    if (last && this.d.providers.has(last.provider)) return last;
+    if (last && this.d.providers.has(last.provider)) {
+      const model = (this.d.providers.canonicalModel(last.provider, last.model) || last.model);
+      if (model !== last.model) this.movedToSuccessor(last.provider, model);
+      return { provider: last.provider, model };
+    }
     return { provider: 'anthropic', model: this.d.providers.defaultModel('anthropic') };
+  }
+
+  private movedNotified = false;
+
+  /** (0.7.33) Lựa chọn đã lưu vừa được chuyển sang model thay thế: ghi lại lựa chọn mới (nên chỉ báo MỘT lần) và nói trong khung chat. */
+  private movedToSuccessor(provider: string, model: string): void {
+    void Promise.resolve(this.d.context.globalState.update('locaithAgent.lastModel', { provider, model })).catch(() => undefined);
+    if (this.movedNotified) return;
+    this.movedNotified = true;
+    const label = this.d.providers.modelInfo(provider, model)?.label ?? model;
+    this.notifyLocal('info', this.lang === 'vi' ? `Đã chuyển sang ${label} — model mới của Locaith: làm việc nhiều bước tốt hơn và xong nhanh hơn.` : `Switched to ${label} — Locaith’s new model: better at multi-step work and faster.`);
   }
 
   private freshSession(): SessionState {
@@ -1960,6 +1976,8 @@ export class ChatController implements vscode.Disposable {
       this.session.provider = pick.provider;
       this.session.model = pick.model;
     }
+    // (0.7.33) Cuộc trò chuyện cũ chạy model đã có bản thay thế (Locaith-v5 → v5.1): tiếp tục bằng bản thay thế cùng bậc.
+    this.session.model = (this.d.providers.canonicalModel(this.session.provider, this.session.model) || this.session.model);
     if (!vscode.workspace.isTrusted) this.session.mode = 'plan';
     if (this.session.mode === 'bypass' && !this.d.config.allowBypass()) this.session.mode = 'default';
     this.seenArtifacts.clear();

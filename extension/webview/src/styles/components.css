@@ -1752,6 +1752,18 @@ button.chip-main:hover {
   background: color-mix(in srgb, var(--ok) 16%, transparent);
   color: var(--ok-text);
 }
+/* (0.7.33) «Mới»: model Locaith vừa ra mắt (danh sách chọn model, màn chào) */
+.tag-new {
+  background: color-mix(in srgb, var(--nd-primary) 30%, transparent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.callout-title .tag-new {
+  margin-left: 2px;
+}
+.callout-news .callout-title .lo-mark {
+  flex: none;
+}
 .model-custom .model-name {
   color: var(--accent-text);
 }

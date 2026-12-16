@@ -93,7 +93,7 @@ export class MockRuntime implements CliRuntime {
       cwd: o.cwd ?? 'C:\\Dev\\demo-app',
       gitBranch: o.branch ?? 'main',
       provider: 'locaith',
-      model: o.model ?? 'locaith-v5-flash',
+      model: o.model ?? 'locaith-v5.1-flash',
       mode: o.mode ?? 'default',
       thinking: 'medium',
       account: o.loggedIn === false ? { loggedIn: false } : { loggedIn: true, email: 'tu***@gmail.com', plan: 'Plus' },
@@ -247,7 +247,7 @@ export class MockRuntime implements CliRuntime {
 
   async sessions(): Promise<SessionSummary[]> {
     const now = Date.now();
-    const mk = (i: number, title: string, mins: number, n: number): SessionSummary => ({ id: `sess_${i}abcdef`, title, updatedAt: now - mins * 60_000, provider: 'locaith', model: 'locaith-v5-flash', messageCount: n });
+    const mk = (i: number, title: string, mins: number, n: number): SessionSummary => ({ id: `sess_${i}abcdef`, title, updatedAt: now - mins * 60_000, provider: 'locaith', model: 'locaith-v5.1-flash', messageCount: n });
     return [
       mk(1, 'Sửa lỗi đăng nhập trên trang quản trị', 12, 18),
       mk(2, 'Viết test cho module thanh toán', 190, 42),
@@ -315,8 +315,8 @@ export class MockRuntime implements CliRuntime {
           kind: 'pick',
           title: 'Model',
           items: [
-            { id: 'locaith-v5-flash', label: 'locaith-v5-flash', detail: 'nhanh, giá rẻ', current: this.st.model === 'locaith-v5-flash' },
-            { id: 'locaith-v5-si', label: 'locaith-v5-si', detail: 'Siêu Trí tuệ', current: this.st.model === 'locaith-v5-si' },
+            { id: 'locaith-v5.1-flash', label: 'Locaith-v5.1-flash', detail: 'mới · nhanh, giá rẻ', current: this.st.model === 'locaith-v5.1-flash' },
+            { id: 'locaith-v5.1-si', label: 'Locaith-v5.1-SI', detail: 'mới · Siêu Trí tuệ', current: this.st.model === 'locaith-v5.1-si' },
             { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash', detail: 'Google', current: this.st.model === 'gemini-3.8-flash' },
           ],
         });
@@ -627,7 +627,7 @@ export class MockRuntime implements CliRuntime {
         kind: 'assistant',
         id: a,
         provider: 'locaith',
-        model: 'locaith-v5-flash',
+        model: 'locaith-v5.1-flash',
         ts: now - 590_000,
         done: true,
         endedAt: now - 540_000,

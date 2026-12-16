@@ -268,11 +268,14 @@ describe('preset Locaith và cửa sổ ngữ cảnh', () => {
   it('preset tài khoản: id locaith, openai-chat/deepseek, cổng đúng, khoá = token tài khoản, hai model 1M token', () => {
     const p = presetById('locaith')!;
     expect(ACCOUNT_PRESETS.map((x) => x.id)).toEqual(['locaith']);
-    expect(p).toMatchObject({ label: 'Locaith AI Local', kind: 'openai-chat', flavor: 'deepseek', baseUrl: LOCAITH_GATEWAY_URL, credential: 'account', defaultModel: 'locaith-v5-flash' });
+    expect(p).toMatchObject({ label: 'Locaith AI Local', kind: 'openai-chat', flavor: 'deepseek', baseUrl: LOCAITH_GATEWAY_URL, credential: 'account', defaultModel: 'locaith-v5.1-flash' });
     expect(LOCAITH_GATEWAY_URL).toBe('https://studio-api.locaith.com/api/llm/v1');
-    expect(p.fallbackModels.map((m) => [m.id, m.label, m.tier, m.reasoning])).toEqual([
-      ['locaith-v5-flash', 'Locaith-v5-flash', 'fast', true],
-      ['locaith-v5-si', 'Locaith-v5-SI', 'top', true],
+    // (0.7.33) v5.1 là thế hệ hiện tại; hai id v5 vẫn trong danh sách dựng sẵn (tra thông số, chuyển lựa chọn cũ) nhưng có bản thay thế nên bị ẩn khi chọn.
+    expect(p.fallbackModels.map((m) => [m.id, m.label, m.tier, m.reasoning, m.supersededBy])).toEqual([
+      ['locaith-v5.1-flash', 'Locaith-v5.1-flash', 'fast', true, undefined],
+      ['locaith-v5.1-si', 'Locaith-v5.1-SI', 'top', true, undefined],
+      ['locaith-v5-flash', 'Locaith-v5-flash', 'fast', true, 'locaith-v5.1-flash'],
+      ['locaith-v5-si', 'Locaith-v5-SI', 'top', true, 'locaith-v5.1-si'],
     ]);
     for (const m of p.fallbackModels) {
       expect(m.contextWindow).toBe(1_000_000);
@@ -293,7 +296,7 @@ describe('preset Locaith và cửa sổ ngữ cảnh', () => {
   });
 
   it('knownContextWindow: tên model đã biết → 1M; tên lạ → undefined (nơi gọi dùng 128K mặc định)', () => {
-    for (const id of ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash', 'locaith-v5-flash', 'locaith-v5-si', 'Locaith-V5-SI']) {
+    for (const id of ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash', 'locaith-v5-flash', 'locaith-v5-si', 'Locaith-V5-SI', 'locaith-v5.1-flash', 'locaith-v5.1-si', 'locaith-v6-flash']) {
       expect(knownContextWindow(id), id).toBe(1_000_000);
     }
     for (const id of ['deepseek-chat', 'deepseek-reasoner', 'gpt-4o', 'llama-3', '']) expect(knownContextWindow(id), id).toBeUndefined();

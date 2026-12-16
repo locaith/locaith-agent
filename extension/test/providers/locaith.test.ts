@@ -79,7 +79,7 @@ describe('ProviderRegistry — nhà cung cấp tài khoản Locaith', () => {
     const withAcc = await reg().descriptors();
     expect(withAcc.map((d) => d.id)).toEqual(['locaith', 'anthropic', 'openai', 'gemini', 'deepseek', 'xai']);
     const d = withAcc[0];
-    expect(d).toMatchObject({ id: 'locaith', label: 'Locaith AI Local', kind: 'openai-chat', flavor: 'deepseek', builtin: true, account: true, keyFromEnv: false, defaultModel: 'locaith-v5-flash' });
+    expect(d).toMatchObject({ id: 'locaith', label: 'Locaith AI Local', kind: 'openai-chat', flavor: 'deepseek', builtin: true, account: true, keyFromEnv: false, defaultModel: 'locaith-v5.1-flash' });
     expect(withAcc.slice(1).every((x) => x.account === false)).toBe(true);
   });
 
@@ -92,11 +92,11 @@ describe('ProviderRegistry — nhà cung cấp tài khoản Locaith', () => {
     expect((await signedOut.descriptors()).find((d) => d.id === 'locaith')!.hasKey).toBe(false);
   });
 
-  it('danh sách model dự phòng 1M token; chọn model nhanh = Locaith-v5-flash', async () => {
+  it('danh sách model dự phòng 1M token; chọn model nhanh = Locaith-v5.1-flash', async () => {
     const r = reg();
     const d = (await r.descriptors()).find((x) => x.id === 'locaith')!;
-    expect(d.fallbackModels.map((m) => m.id)).toEqual(['locaith-v5-flash', 'locaith-v5-si']);
-    expect(await r.pickFastModel('locaith')).toBe('locaith-v5-flash');
+    expect(d.fallbackModels.map((m) => m.id)).toEqual(['locaith-v5.1-flash', 'locaith-v5.1-si', 'locaith-v5-flash', 'locaith-v5-si']);
+    expect(await r.pickFastModel('locaith')).toBe('locaith-v5.1-flash');
   });
 
   it('danh sách model thật từ cổng: giữ cửa sổ 1M + trần đầu ra, bổ sung bậc/suy luận từ danh sách dự phòng, giữ cả model mang tên locaith-*', async () => {
