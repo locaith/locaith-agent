@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.36 - 2026-12-16
+
+- **Compose Word preview kit 1.0.2** (from locaith.ai): a dotted or underlined fill-in line whose last short piece would spill onto the next line is trimmed like the printed form. A signer's name centred in a narrow column keeps one dotted line, and "Signature: ____" moves to its own line when there is no room. The A4 preview matches the Word file again.
+- On the server side (nothing to install): the two signature blocks next to "Nơi nhận" stand side by side in the Word file as in the preview. Requests from VS Code and the CLI are marked as coming from the API, so the engine's reply no longer mentions the website's canvas or Export button.
+
+## locaith-cli 0.4.17 - 2026-12-16 (PyPI)
+
+- Compose Word preview kit 1.0.2, as in VS Code 0.7.36. `pip install -U locaith-cli`.
+
 ## 0.7.35 - 2026-12-16
 
 - **Compose Word preview kit 1.0.1** (from locaith.ai): the dotted fill-in lines of a form ("Số tài khoản: ……", "………") now break between dots, so they fill the line like the printed form, and the A4 preview matches the Word / PDF file again. Word and PDF exports already come from locaith.ai's server and needed no update.
