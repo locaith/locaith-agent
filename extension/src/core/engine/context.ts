@@ -45,6 +45,8 @@ export interface SystemPromptInput {
   outputStyle?: SessionOutputStyle | null;
   /** (lane:cli-rt) Đoạn chỉ dẫn thêm của host (CLI: --append-system-prompt, phần đóng góp của tính năng). Vắng/rỗng = prompt giữ nguyên từng byte. */
   extraSystemPrompt?: string | null;
+  /** (0.7.34) Có công cụ `locaith_compose` (Compose Word của locaith.ai): văn bản để in / gửi / ký đi qua nó thay cho kỹ năng ND30 tự viết. Vắng/false = prompt giữ nguyên từng byte. */
+  compose?: boolean;
 }
 
 const OS_NAME = { windows: 'Windows', mac: 'macOS', linux: 'Linux' } as const;
@@ -109,15 +111,32 @@ export const CLI_ADDENDUM_REPLACEMENTS: ReadonlyArray<readonly [string, string]>
   ],
 ];
 
-export function locaithAddendumFor(surface: PromptSurface = 'vscode'): string {
-  const base = locaithAddendum.trim();
+/**
+ * (0.7.34) Khi có công cụ `locaith_compose` (Compose Word của locaith.ai — anh dặn 16/12/2026 mọi sản phẩm ra ĐÚNG văn bản như website): văn bản để in / gửi / ký
+ * đi qua nó, kỹ năng ND30 tự viết chỉ còn để rà tệp .docx có sẵn hoặc khi không kết nối được. Thay đúng một dòng ở hiến pháp và một dòng ở khối Locaith (test kiểm).
+ */
+export const COMPOSE_CONSTITUTION_LINE: readonly [string, string] = [
+  "   When asked to draft, fix or check a Vietnamese administrative document (công văn, quyết định, tờ trình, báo cáo, thông báo, biên bản, giấy mời… \"theo Nghị định 30\"), load the `soan-thao-van-ban-nd30` skill FIRST if it is in your skill list, and follow it — in particular never draw that document's rule lines or underline text by hand; use the skill's Word tools.",
+  "   When asked to draft or revise a document meant to be printed, sent or signed (Vietnamese administrative documents — công văn, quyết định, tờ trình, báo cáo, thông báo, kế hoạch, biên bản, hợp đồng, giấy đề nghị, đơn… — also English or bilingual ones) or a complete piece of writing (essay, speech, letter, article, company profile), call `locaith_compose` (Locaith's Compose Word, the same engine as locaith.ai) with the user's request word for word and every detail they gave. Never write that document yourself (not in chat, not with write_file, create_artifact or write_docx_nd30). If the engine asks for missing information, pass its question to the user as is. When a document comes back, summarise it in 1–3 sentences without copying its text; to change it call `locaith_compose` again with revise=true; for a Word or PDF file use `locaith_compose_export`. Load `soan-thao-van-ban-nd30` only to check an existing .docx file, or if `locaith_compose` cannot connect. Social posts, ads, video scripts and short emails: write them yourself.",
+];
+export const COMPOSE_ADDENDUM_LINE: readonly [string, string] = [
+  '1. `soan-thao-van-ban-nd30` — soạn, sửa, rà soát VĂN BẢN HÀNH CHÍNH tiếng Việt đúng thể thức Nghị định 30/2020/NĐ-CP (công văn, quyết định, tờ trình, báo cáo, biên bản, thông báo, kế hoạch, giấy mời, hợp đồng…). Khi người dùng nhờ soạn hoặc sửa văn bản như vậy, nạp kỹ năng này TRƯỚC khi viết bất kỳ dòng nào.',
+  '1. Văn bản để in / gửi / ký (công văn, tờ trình, quyết định, báo cáo, hợp đồng, giấy đề nghị…) và bài viết hoàn chỉnh: gọi `locaith_compose` (Compose Word của Locaith, ra đúng văn bản như locaith.ai), đừng tự viết. Kỹ năng `soan-thao-van-ban-nd30` chỉ dùng để rà một tệp .docx có sẵn, hoặc khi `locaith_compose` không kết nối được.',
+];
+
+export function locaithAddendumFor(surface: PromptSurface = 'vscode', compose = false): string {
+  let base = locaithAddendum.trim();
+  if (compose) base = base.replace(COMPOSE_ADDENDUM_LINE[0], COMPOSE_ADDENDUM_LINE[1]);
   if (surface !== 'cli') return base;
   return CLI_ADDENDUM_REPLACEMENTS.reduce((s, [from, to]) => s.replace(from, to), base);
 }
 
-export function constitutionFor(profile: PromptProfile = 'ide', surface: PromptSurface = 'vscode'): string {
+export function constitutionFor(profile: PromptProfile = 'ide', surface: PromptSurface = 'vscode', compose = false): string {
   // giữ nguyên từng byte với VS Code: dấu vân tay prompt-cache của bản IDE không đổi. Terminal đổi câu nhận diện và bỏ phần chỉ có ở VS Code (cliConstitution).
-  if (profile !== 'browser') return surface === 'cli' ? cliConstitution(constitution.trim()) : constitution.trim();
+  if (profile !== 'browser') {
+    const c = compose ? constitution.trim().replace(COMPOSE_CONSTITUTION_LINE[0], COMPOSE_CONSTITUTION_LINE[1]) : constitution.trim();
+    return surface === 'cli' ? cliConstitution(c) : c;
+  }
   const base = sections(constitution);
   const over = sections(constitutionBrowser);
   const intro = over.find((s) => !s.startsWith('# ')) ?? base[0];
@@ -145,9 +164,9 @@ export function buildSystemPrompt(i: SystemPromptInput): string {
   const profile = i.profile ?? 'ide';
   const surface = i.surface ?? 'vscode';
   const roots = i.host.workspaceRoots();
-  const parts: string[] = [constitutionFor(profile, surface)];
+  const parts: string[] = [constitutionFor(profile, surface, i.compose === true)];
   // Phần tĩnh của riêng họ mô hình Locaith đứng ngay sau hiến pháp để cùng nằm trong tiền tố được prompt-cache của hãng.
-  if (profile === 'ide' && i.providerId === LOCAITH_PROVIDER_ID) parts.push(`<locaith_model>\n${locaithAddendumFor(surface)}\n</locaith_model>`);
+  if (profile === 'ide' && i.providerId === LOCAITH_PROVIDER_ID) parts.push(`<locaith_model>\n${locaithAddendumFor(surface, i.compose === true)}\n</locaith_model>`);
 
   const env =
     profile === 'browser'

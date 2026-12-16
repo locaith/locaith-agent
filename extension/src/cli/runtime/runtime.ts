@@ -25,6 +25,8 @@ import { Semaphore } from '../../core/agents/semaphore';
 import type { AgentServices } from '../../core/agents/runner';
 import { builtinOutputStyles } from '../../core/commands/outputStyles';
 import { LOCAITH_GATEWAY_URL, LOCAITH_PROVIDER_ID } from '../../core/providers/locaithGateway';
+import { gatewayDiagnosticHeaders } from '../../core/providers/gatewayDiagnostics';
+import { composeBaseFromGateway, type ComposeAccess } from '../../core/compose/client';
 import { builtinSkills } from '../../core/skills/builtin';
 import { SkillRegistry } from '../../core/skills/registry';
 import { createToolRegistry } from '../../core/tools';
@@ -1017,12 +1019,37 @@ export class Runtime implements CliRuntime {
     return out;
   }
 
+  /**
+   * (0.4.15) Soạn văn bản bằng Compose Word của locaith.ai — chỉ khi đã đăng nhập tài khoản Locaith (không áp với API giả của bộ kiểm thử).
+   * Gửi gì đi cũng phải sau khi tài khoản đã đồng ý thông báo dữ liệu (`locaith consent`).
+   */
+  private composeAccess(): ComposeAccess | undefined {
+    if (this.providers.overridden || !this.providers.token()) return undefined;
+    return {
+      token: () => this.providers.token(),
+      baseUrl: () => composeBaseFromGateway(this.store.get<Record<string, string>>('baseUrls', {})[LOCAITH_PROVIDER_ID] || this.opts.baseUrl || LOCAITH_GATEWAY_URL),
+      headers: () => gatewayDiagnosticHeaders({ family: 'cli', version: this.opts.version }),
+      consent: async () => {
+        let c = this.account.current().consent;
+        if (c === undefined) {
+          await Promise.race([this.account.refresh(), new Promise((r) => setTimeout(r, 6000))]).catch(() => undefined);
+          c = this.account.current().consent;
+        }
+        return c;
+      },
+      consentHint: 'Chạy `locaith consent --yes` (một lần cho tài khoản) rồi thử lại.',
+      ...(this.opts.fetchImpl ? { fetch: this.opts.fetchImpl } : {}),
+    };
+  }
+
   buildRegistry() {
+    const compose = this.composeAccess();
     const registry = createToolRegistry({
       skills: this.skills,
       host: this.host,
       agents: this.agentServices,
       currentProvider: () => this.session.provider,
+      ...(compose ? { compose } : {}),
     });
     for (const c of this.toolContribs) {
       try {

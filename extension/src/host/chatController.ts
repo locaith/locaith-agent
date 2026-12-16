@@ -36,6 +36,7 @@ import { DEMO_PROVIDER_ID } from '../core/providers';
 import { LOCAITH_NOTICE_VERSION, LOCAITH_PROVIDER_ID } from '../core/providers/locaithGateway';
 import type { SkillRegistry } from '../core/skills/registry';
 import { createToolRegistry } from '../core/tools';
+import type { ComposeAccess } from '../core/compose/client';
 import type { ToolRegistry } from '../core/engine/toolRegistry';
 import type { ContentBlock, LLMProvider } from '../core/types';
 import type { AgentRegistry } from '../core/agents/definitions';
@@ -122,6 +123,8 @@ export interface ControllerDeps {
   marketService: MarketService;
   plugins: PluginService;
   chrome: ChromeService;
+  /** (0.7.34) Soạn văn bản bằng Compose Word của locaith.ai (cùng tài khoản Locaith). Vắng (kiểm thử đơn vị) = không có công cụ `locaith_compose`. */
+  compose?: ComposeAccess;
   /**
    * Tài khoản locaith.ai: chưa đăng nhập thì controller từ chối mọi thao tác ngoài đăng nhập. Vắng (kiểm thử đơn vị) = không yêu cầu đăng nhập.
    */
@@ -323,6 +326,16 @@ export class ChatController implements vscode.Disposable {
       market: { search: (q, n, skip) => d.market.search(q, n, skip) },
       chrome: d.chrome,
       currentProvider: () => this.session.provider,
+      // (0.7.34) Compose Word: chỉ gửi gì đi khi tài khoản đã đồng ý thông báo dữ liệu của Locaith — chưa thì mở thẻ thông báo ngay trong khung chat.
+      ...(d.compose
+        ? {
+            compose: {
+              ...d.compose,
+              consent: () => this.ensureLocaithConsent(),
+              consentHint: 'Thẻ thông báo dữ liệu của Locaith vừa mở trong khung chat: người dùng bấm «Đồng ý và dùng» rồi bảo bạn thử lại.',
+            },
+          }
+        : {}),
     });
     this.detachMcp = d.mcp.attach(this.registry);
     // ── Lệnh gạch chéo của từng tính năng: MỖI LANE MỘT DÒNG RIÊNG (bỏ dấu // ở dòng của mình + thêm import). Xem slashRegistry.ts. ──

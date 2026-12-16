@@ -53,6 +53,8 @@ export interface HarnessOptions {
   agents?: ToolRegistryOptions['agents'];
   market?: ToolRegistryOptions['market'];
   chrome?: ToolRegistryOptions['chrome'];
+  /** (0.7.34) Tài khoản Locaith cho Compose Word (đăng ký locaith_compose / locaith_compose_export). */
+  compose?: ToolRegistryOptions['compose'];
   /** Hàng đợi tin nhắn người dùng (steering) cho engine. */
   takeQueued?: EngineDeps['takeQueued'];
   /** Ghi đè/bổ sung phụ thuộc của engine (ví dụ onQueue, onConsentRequired của mô hình Locaith). */
@@ -81,7 +83,7 @@ export function makeHarness(script: Step[], opts: HarnessOptions = {}): Harness 
     },
   });
   const skills = opts.skillsRegistry ?? new SkillRegistry(builtinSkills());
-  const registry = createToolRegistry({ skills, host, agents: opts.agents, market: opts.market, chrome: opts.chrome, currentProvider: () => session.provider });
+  const registry = createToolRegistry({ skills, host, agents: opts.agents, market: opts.market, chrome: opts.chrome, ...(opts.compose ? { compose: opts.compose } : {}), currentProvider: () => session.provider });
   const provider = opts.provider ?? new FakeProvider(script, { eventDelayMs: opts.eventDelayMs });
   const summarizer = opts.summarizer ? new Summarizer({ provider, model: 'fake-fast', language: 'vi' }) : null;
   const settings: EngineSettings = { ...DEFAULT_ENGINE_SETTINGS, ...opts.settings };

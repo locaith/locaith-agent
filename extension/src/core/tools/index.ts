@@ -7,6 +7,8 @@ import type { ToolHost } from '../engine/types';
 import { showBeforeAfterTool } from './beforeAfter';
 import { createArtifactTool, listArtifactTypesTool, updateArtifactTool } from './artifact';
 import { checkDocxNd30Tool, writeDocxNd30Tool } from './docx';
+import { createComposeTools } from './compose';
+import type { ComposeAccess } from '../compose/client';
 import { getDiagnosticsTool } from './diagnostics'; // (lane:ide-context)
 import { editFileTool, globTool, grepTool, listDirTool, readFileTool, writeFileTool } from './fs';
 import { createSkillTools, exitPlanModeTool, offerOptionsTool, rememberTool, scratchpadTool, todoWriteTool, type MarketSearch } from './meta';
@@ -25,6 +27,8 @@ export interface ToolRegistryOptions {
   chrome?: ChromeCaller;
   /** Nhà cung cấp của phiên hiện tại: để danh mục `load_skill` chỉ liệt kê kỹ năng dùng được với họ mô hình đó (xem SkillDef.providers). */
   currentProvider?: () => string | undefined;
+  /** (0.7.34) Tài khoản Locaith cho Soạn văn bản (Compose Word của locaith.ai). Có = đăng ký `locaith_compose` và `locaith_compose_export`. */
+  compose?: ComposeAccess;
 }
 
 /** Thứ tự đăng ký = thứ tự công cụ gửi cho model (giữ ổn định để tận dụng prompt-cache). */
@@ -60,11 +64,15 @@ export function createToolRegistry(opts: ToolRegistryOptions): ToolRegistry {
   // Công cụ ẩn: chỉ mở khi kỹ năng `soan-thao-van-ban-nd30` được nạp (mọi nhà cung cấp, không riêng Locaith). Ghi tệp .docx cần host có `writeBytes`
   // (VS Code, CLI); bản trình duyệt không có hệ tệp nên `validate` báo lỗi rõ ràng nếu bị gọi.
   r.register(writeDocxNd30Tool).register(checkDocxNd30Tool);
+  // (0.7.34) Soạn văn bản bằng Compose Word của locaith.ai: chỉ khi nơi chạy có tài khoản Locaith (VS Code; CLI đã đăng nhập). Đăng ký sau cùng để
+  // danh sách công cụ của nơi không có tài khoản (và tiền tố prompt-cache của nó) giữ nguyên.
+  if (opts.compose) for (const t of createComposeTools(opts.compose)) r.register(t);
   return r;
 }
 
 export * from './artifact';
 export * from './docx';
+export * from './compose';
 export * from './diagnostics'; // (lane:ide-context)
 export * from './beforeAfter';
 export * from './fs';

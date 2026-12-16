@@ -407,6 +407,7 @@ export class AgentEngine {
           providerId: session.provider,
           outputStyle: session.outputStyle ?? this.d.outputStyle?.() ?? null, // (lane:commands-agents)
           extraSystemPrompt: this.d.extraSystemPrompt?.() ?? null, // (lane:cli-rt)
+          compose: available.has('locaith_compose'), // (0.7.34) văn bản để in / gửi / ký đi qua Compose Word của locaith.ai
         });
         recordPromptStats(session, system, specs, memory); // (lane:sessions-ux) số đo cho /context — chỉ hiển thị
 

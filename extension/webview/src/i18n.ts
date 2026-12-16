@@ -47,7 +47,7 @@ const vi = {
   'acct.cancel': 'Huỷ',
   'acct.manualHint': 'Trình duyệt không tự quay về VS Code được? Bấm «Cho phép», sao chép mã hiện trên trang rồi bấm «Dán mã».',
   'acct.why.title': 'Vì sao cần đăng nhập?',
-  'acct.why.body': 'Tài khoản bảo vệ tính năng điều khiển từ xa (thiết bị lạ không thể tự điều khiển máy của bạn), cho bạn quản lý các máy đã đăng nhập trên locaith.ai và dùng mô hình Locaith-v5.1 mà không cần API key (tài khoản mới có ít token miễn phí; muốn dùng tiếp thì mua gói Plus hoặc Pro trên locaith.ai — mỗi gói có hạn mức theo phiên 5 giờ và theo tuần). Khoá API bạn nhập trong Cài đặt không bao giờ được gửi lên Locaith. Nội dung trò chuyện chỉ đi tới nhà cung cấp bạn chọn — trừ khi bạn chọn Locaith-v5.1: khi đó nội dung đi tới dịch vụ của Locaith (sau khi bạn đồng ý thông báo dữ liệu) và được lưu để tìm lỗi và cải thiện mô hình.',
+  'acct.why.body': 'Tài khoản bảo vệ tính năng điều khiển từ xa (thiết bị lạ không thể tự điều khiển máy của bạn), cho bạn quản lý các máy đã đăng nhập trên locaith.ai và dùng mô hình Locaith-v5.1 mà không cần API key (tài khoản mới có ít token miễn phí; muốn dùng tiếp thì mua gói Plus hoặc Pro trên locaith.ai — mỗi gói có hạn mức theo phiên 5 giờ và theo tuần). Khoá API bạn nhập trong Cài đặt không bao giờ được gửi lên Locaith. Nội dung trò chuyện chỉ đi tới nhà cung cấp bạn chọn — trừ khi bạn chọn Locaith-v5.1: khi đó nội dung đi tới dịch vụ của Locaith (sau khi bạn đồng ý thông báo dữ liệu) và được lưu để tìm lỗi và cải thiện mô hình. Soạn văn bản bằng Compose Word của Locaith (công văn, tờ trình, hợp đồng…) cũng gửi yêu cầu tới dịch vụ của Locaith: trợ lý hỏi bạn trước mỗi lần, và chỉ làm khi bạn đã đồng ý thông báo dữ liệu.',
   'acct.expired.revoked': 'Phiên đăng nhập đã bị thu hồi hoặc hết hạn. Hãy đăng nhập lại để tiếp tục.',
   'acct.expired.grace': 'Đã hơn 7 ngày không xác minh được phiên đăng nhập (mất mạng?). Hãy kết nối mạng rồi đăng nhập lại.',
   'acct.err.denied': 'Bạn đã từ chối đăng nhập trên trang locaith.ai.',
@@ -1210,6 +1210,10 @@ const vi = {
   'tool.write_docx_nd30.done': 'Đã tạo văn bản Word {target}',
   'tool.check_docx_nd30.run': 'Đang kiểm thể thức {target}…',
   'tool.check_docx_nd30.done': 'Đã kiểm thể thức {target}',
+  'tool.locaith_compose.run': 'Đang soạn văn bản (Compose Word): {target}',
+  'tool.locaith_compose.done': 'Đã soạn văn bản (Compose Word): {target}',
+  'tool.locaith_compose_export.run': 'Đang xuất văn bản {target}…',
+  'tool.locaith_compose_export.done': 'Đã xuất văn bản {target}',
   // ── (lane:gateway-client) ──
   // ── (lane:mcp-parity) ──
   // ── (lane:instructions-memory) ──
@@ -1256,7 +1260,7 @@ const en: Record<I18nKey, string> = {
   'acct.cancel': 'Cancel',
   'acct.manualHint': 'The browser cannot return to VS Code? Click “Allow”, copy the code shown on the page, then click “Paste code”.',
   'acct.why.title': 'Why sign in?',
-  'acct.why.body': 'Your account protects remote control (an unknown device cannot take over your machine), lets you manage signed-in machines on locaith.ai and gives you the Locaith-v5.1 model without an API key (a new account has a few free tokens; to keep going, buy a Plus or Pro plan on locaith.ai — each has a 5-hour and a weekly allowance). The API keys you enter in Settings are never sent to Locaith. Your conversations go only to the provider you choose — except when you choose Locaith-v5.1: then they go to Locaith’s service (after you accept a data notice) and are stored to fix errors and improve the model.',
+  'acct.why.body': 'Your account protects remote control (an unknown device cannot take over your machine), lets you manage signed-in machines on locaith.ai and gives you the Locaith-v5.1 model without an API key (a new account has a few free tokens; to keep going, buy a Plus or Pro plan on locaith.ai — each has a 5-hour and a weekly allowance). The API keys you enter in Settings are never sent to Locaith. Your conversations go only to the provider you choose — except when you choose Locaith-v5.1: then they go to Locaith’s service (after you accept a data notice) and are stored to fix errors and improve the model. Drafting a document with Locaith’s Compose Word (official letters, proposals, contracts…) also sends the request to Locaith’s service: the assistant asks you before each time, and only after you have accepted the data notice.',
   'acct.expired.revoked': 'Your sign-in was revoked or has expired. Sign in again to continue.',
   'acct.expired.grace': 'Your sign-in could not be verified for over 7 days (offline?). Connect and sign in again.',
   'acct.err.denied': 'You declined the sign-in on locaith.ai.',
@@ -2400,6 +2404,10 @@ const en: Record<I18nKey, string> = {
   'tool.write_docx_nd30.done': 'Built Word document {target}',
   'tool.check_docx_nd30.run': 'Checking layout of {target}…',
   'tool.check_docx_nd30.done': 'Checked layout of {target}',
+  'tool.locaith_compose.run': 'Drafting the document (Compose Word): {target}',
+  'tool.locaith_compose.done': 'Drafted the document (Compose Word): {target}',
+  'tool.locaith_compose_export.run': 'Exporting the document {target}…',
+  'tool.locaith_compose_export.done': 'Exported the document {target}',
   // ── (lane:gateway-client) ──
   // ── (lane:mcp-parity) ──
   // ── (lane:instructions-memory) ──

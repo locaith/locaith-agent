@@ -1,6 +1,21 @@
 # Changelog
 
 
+## 0.7.34 - 2026-12-16
+
+- **Documents are drafted by Locaith's Compose Word, the same engine as locaith.ai.** When you ask for a document to print, send or sign (Vietnamese administrative documents such as công văn, tờ trình, quyết định, thông báo, báo cáo, kế hoạch, biên bản, hợp đồng, giấy đề nghị, also English or bilingual ones) or a complete piece of writing, the assistant calls the new `locaith_compose` tool instead of writing it itself. The document is exactly what locaith.ai produces: same writers, checks, layout and Word file.
+  - The document opens as an A4 page preview (page breaks where Word breaks them, page numbers from page 2), drawn with Locaith's preview kit bundled in the extension; nothing is loaded from the internet.
+  - When information is missing, the engine asks; the assistant passes the question on and sends your answer back. Ask for a change and the open document is revised (same preview, new version).
+  - `locaith_compose_export` saves the Word (.docx) or PDF file in your workspace: the same file as the Export button on locaith.ai.
+  - It works with whichever model you chat with and uses your Locaith account: each finished document uses 1 Compose Word credit (a clarifying question does not). The assistant asks before each use (or once per session if you allow it), and only after you have accepted Locaith's data notice; the request goes to Locaith's service.
+  - The built-in Decree-30 skill (`soan-thao-van-ban-nd30`) stays for checking an existing .docx and as a fallback when Compose Word cannot be reached.
+- Chrome / Edge: no change in this release (the 0.7.33 package stands).
+
+## locaith-cli 0.4.15 - 2026-12-16 (PyPI)
+
+- **Compose Word in the terminal.** When you are signed in to your Locaith account (`locaith login`), the same `locaith_compose` and `locaith_compose_export` tools are there; the Word or PDF file is written in the current folder. The data notice must be accepted (`locaith consent --yes`). In `-p` mode allow the tools with `--allowedTools locaith_compose,locaith_compose_export` (or a permission rule).
+- `pip install -U locaith-cli`.
+
 ## 0.7.33 - 2026-12-16
 
 - **New Locaith models: Locaith-v5.1-flash and Locaith-v5.1-SI.** They are now the default Locaith models in VS Code and Chrome / Edge: better at multi-step work (coding, running commands, long tasks) and faster, calling several tools at once. Same 1-million-token context window, same plan allowances.

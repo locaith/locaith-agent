@@ -242,6 +242,17 @@ export interface ArtifactRecord {
   share?: { token: string; url: string; at: number; version: number };
 }
 
+/** (0.7.34) Trạng thái Compose Word của một phiên — xem SessionState.compose. */
+export interface ComposeState {
+  turns: { role: 'user' | 'assistant'; content: string }[];
+  /** `<article class="nd30-doc" …>` mới nhất; vắng = chưa có văn bản (bộ soạn mới hỏi lại). */
+  html?: string;
+  docType?: string;
+  title?: string;
+  artifactId?: string;
+  updatedAt?: number;
+}
+
 export interface SessionState {
   id: string;
   title: string;
@@ -291,6 +302,11 @@ export interface SessionState {
   usageByModel?: Record<string, { input: number; output: number }>;
   /** (lane:ctx-compaction) Đếm việc giữ ngữ cảnh gọn của phiên — thanh đo ngữ cảnh đọc. Tuỳ chọn: phiên cũ không có. */
   contextStats?: { clearedResults: number; compactions: number };
+  /**
+   * (0.7.34) Văn bản đang soạn bằng Compose Word của locaith.ai (công cụ `locaith_compose`): lịch sử trao đổi với bộ soạn (để nó hiểu câu trả lời cho
+   * câu nó vừa hỏi lại), văn bản hiện tại (HTML, để SỬA và XUẤT) và artifact xem trước. Tuỳ chọn: phiên chưa soạn văn bản nào không có.
+   */
+  compose?: ComposeState;
 }
 
 export function newSession(partial: Partial<SessionState> & Pick<SessionState, 'id' | 'provider' | 'model'>): SessionState {

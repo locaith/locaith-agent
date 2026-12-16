@@ -22,6 +22,17 @@ describe('describeTool (tiếng Việt)', () => {
     expect(e.file).toEqual({ path: 'src/app.ts', line: undefined });
     expect(describeTool('vi', 'write_file', { path: 'a/b.md' }, 'done').label).toBe('Đã tạo b.md');
   });
+  it('(0.7.34) Compose Word: dòng soạn nêu yêu cầu (rút gọn), dòng xuất nêu tên tệp và cho mở', () => {
+    const c = describeTool('vi', 'locaith_compose', { request: 'Soạn công văn đề nghị Công ty XYZ thanh toán đợt 1 hợp đồng phát triển website số 01/2026/HĐ' }, 'done');
+    expect(c.label.startsWith('Đã soạn văn bản (Compose Word): Soạn công văn đề nghị')).toBe(true);
+    expect(c.label.endsWith('…')).toBe(true);
+    expect(c.detail).toContain('01/2026/HĐ');
+    expect(describeTool('vi', 'locaith_compose', { request: 'Sửa câu kết' }, 'running').label).toBe('Đang soạn văn bản (Compose Word): Sửa câu kết');
+    const x = describeTool('vi', 'locaith_compose_export', { path: 'van-ban/cong-van.docx' }, 'done');
+    expect(x.label).toBe('Đã xuất văn bản cong-van.docx');
+    expect(x.file).toEqual({ path: 'van-ban/cong-van.docx', line: undefined });
+    expect(describeTool('en', 'locaith_compose_export', {}, 'running').label).toBe('Exporting the document…');
+  });
   it('run_command hiển thị lệnh (dòng đầu) dạng command', () => {
     const d = describeTool('vi', 'run_command', { command: 'npm test\nnpm run build' }, 'done');
     expect(d.label).toBe('Đã chạy lệnh');

@@ -22,6 +22,7 @@ import { builtinSkills } from './core/skills/builtin';
 import { SkillRegistry } from './core/skills/registry';
 import { ArtifactPanels } from './host/artifactPanel';
 import { ArtifactShareClient } from './host/artifactShare';
+import { composeBaseFromGateway, type ComposeAccess } from './core/compose/client';
 import { ChatController, type ControllerDeps } from './host/chatController';
 import { ChatPanelManager, ChatViewProvider } from './host/chatView';
 import { registerCommands, skillDirectories } from './host/commands';
@@ -310,6 +311,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
     signIn: () => account.signIn(),
   });
 
+  // (0.7.34) Soạn văn bản bằng Compose Word của locaith.ai: cùng máy chủ (studio-api…/api/compose/v1, suy từ địa chỉ cổng) và cùng token thiết bị với mô hình Locaith.
+  const composeAccess: ComposeAccess = {
+    token: () => (account.usable ? account.token() : undefined),
+    baseUrl: () => composeBaseFromGateway(config.baseUrls()[LOCAITH_PROVIDER_ID] ?? LOCAITH_GATEWAY_URL),
+    headers: () => gatewayDiagnosticHeaders({ family: 'vscode', version, deviceId: account.deviceId() }),
+  };
+
   // Remote hiện trong khung chat: ChatController dựng TRƯỚC RemoteService nên nhận cầu nối, gắn RemoteService vào ngay sau khi dựng.
   const remoteBridge = new RemoteBridge();
   context.subscriptions.push(remoteBridge);
@@ -336,6 +344,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
     marketService,
     plugins,
     chrome: chromeSvc,
+    compose: composeAccess,
     openSessionIds: () => all().flatMap((c) => c.openSessionIds()),
     onRunStateChanged: () => updateStatus(),
   };

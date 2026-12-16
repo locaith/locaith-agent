@@ -40,6 +40,8 @@ const KNOWN = new Set([
   'show_before_after', // (lane:customer-bugs)
   'write_docx_nd30',
   'check_docx_nd30',
+  'locaith_compose', // (0.7.34) Compose Word của locaith.ai
+  'locaith_compose_export',
   // bản trình duyệt
   'tabs_list',
   'page_read',
@@ -93,6 +95,8 @@ const ICONS: Record<string, IconName> = {
   show_before_after: 'image', // (lane:customer-bugs)
   write_docx_nd30: 'file-plus',
   check_docx_nd30: 'file-text',
+  locaith_compose: 'file-text',
+  locaith_compose_export: 'file-plus',
   tabs_list: 'globe',
   page_read: 'eye',
   page_snapshot: 'layout',
@@ -148,9 +152,17 @@ export function describeTool(
       detailKind = 'url';
       break;
     }
+    case 'locaith_compose': {
+      // (0.7.34) dòng công cụ nêu yêu cầu đã gửi cho bộ soạn (đầy đủ ở phần mở rộng)
+      const req = str(a.request).replace(/\s+/g, ' ').trim();
+      target = req.length > 60 ? req.slice(0, 59) + '…' : req;
+      detail = req || undefined;
+      break;
+    }
     case 'read_file':
     case 'edit_file':
     case 'write_file':
+    case 'locaith_compose_export':
     case 'write_docx_nd30':
     case 'check_docx_nd30': {
       const p = str(a.path);
