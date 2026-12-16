@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.35 - 2026-12-16
+
+- **Compose Word preview kit 1.0.1** (from locaith.ai): the dotted fill-in lines of a form ("Số tài khoản: ……", "………") now break between dots, so they fill the line like the printed form, and the A4 preview matches the Word / PDF file again. Word and PDF exports already come from locaith.ai's server and needed no update.
+- On the server side (nothing to install): a bank account number that is not in your request now stays a dotted line instead of being made up.
+
+## locaith-cli 0.4.16 - 2026-12-16 (PyPI)
+
+- Compose Word preview kit 1.0.1, as in VS Code 0.7.35. `pip install -U locaith-cli`.
+
 ## 0.7.34 - 2026-12-16
 
 - **Documents are drafted by Locaith's Compose Word, the same engine as locaith.ai.** When you ask for a document to print, send or sign (Vietnamese administrative documents such as công văn, tờ trình, quyết định, thông báo, báo cáo, kế hoạch, biên bản, hợp đồng, giấy đề nghị, also English or bilingual ones) or a complete piece of writing, the assistant calls the new `locaith_compose` tool instead of writing it itself. The document is exactly what locaith.ai produces: same writers, checks, layout and Word file.
