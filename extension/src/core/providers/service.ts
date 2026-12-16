@@ -5,9 +5,11 @@
 
 import type { LLMProvider, LogLevel, ModelInfo } from '../types';
 import type { ProviderSummary } from '../../shared/protocol';
+import type { ModelCatalog } from './catalog';
 import { DEMO_MODELS, DEMO_PROVIDER_ID, DemoProvider } from './demo';
 import { knownContextWindow } from './presets';
 import { ProviderRegistry, type AccountProviderHooks, type CustomProviderConfig } from './registry';
+import type { RemoteCatalog } from './remoteCatalog';
 
 const DEFAULT_CONTEXT = 128_000;
 
@@ -26,6 +28,8 @@ export interface ProviderServiceDeps {
   extraHeaders?: Record<string, Record<string, string>>;
   /** Token tài khoản Locaith + tiêu đề + chốt chặn cho nhà cung cấp `locaith` (bản VS Code). Vắng = nhà cung cấp đó không được đăng ký (bản trình duyệt). */
   account?: AccountProviderHooks;
+  /** (0.4.13) Danh mục model dựng sẵn bên ngoài (ví dụ CLI: lưu danh sách thật xuống đĩa qua `onLive`). Vắng = registry tự tạo. */
+  catalog?: ModelCatalog;
 }
 
 /** Lớp mỏng nối ProviderRegistry với cấu hình, kho khoá và nhật ký của bề mặt đang chạy. */
@@ -43,6 +47,7 @@ export class ProviderService {
       fetchImpl: deps.fetchImpl,
       extraHeaders: deps.extraHeaders,
       account: deps.account,
+      ...(deps.catalog ? { catalog: deps.catalog } : {}),
     });
     // Chế độ demo: chạy offline theo kịch bản, để thử giao diện ngay cả khi chưa có API key.
     this.registry.addExtraProvider(new DemoProvider(), DEMO_MODELS);
@@ -104,15 +109,24 @@ export class ProviderService {
   }
 
   /** (lane:output-timeouts) Trần đầu ra thật của model theo danh mục (nếu biết) — trần thích ứng của engine kẹp theo đây. */
+  /** Thông số đã biết của một model: danh sách đã đệm (thật hoặc nạp từ đĩa) trước, rồi danh sách dự phòng (dựng sẵn + danh mục từ xa). */
+  modelInfo(providerId: string, model: string): ModelInfo | undefined {
+    return this.models(providerId).find((m) => m.id === model) ?? this.registry.catalog.fallbackOf(providerId).find((m) => m.id === model);
+  }
+
   maxOutputTokens(providerId: string, model: string): number | undefined {
-    const n = this.models(providerId).find((m) => m.id === model)?.maxOutputTokens;
+    const n = this.modelInfo(providerId, model)?.maxOutputTokens;
     return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined;
   }
 
   contextWindow(providerId: string, model: string): number {
-    const info = this.models(providerId).find((m) => m.id === model);
-    // Model chưa rõ cửa sổ (DeepSeek không trả context_length, tên cũ không có trong danh sách dự phòng): thử bảng theo tên rồi mới về 128K.
-    return info?.contextWindow ?? knownContextWindow(model) ?? DEFAULT_CONTEXT;
+    // Danh sách thật/dự phòng không nói cửa sổ (DeepSeek không trả context_length, model mới chưa có thông số): thử bảng theo tên rồi mới về 128K.
+    return this.modelInfo(providerId, model)?.contextWindow ?? knownContextWindow(model) ?? DEFAULT_CONTEXT;
+  }
+
+  /** (0.4.13) Áp danh mục model từ xa (xem remoteCatalog.ts). */
+  applyRemoteCatalog(cat: RemoteCatalog | null): void {
+    this.registry.applyRemoteCatalog(cat);
   }
 
   defaultModel(providerId: string): string {

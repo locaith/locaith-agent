@@ -159,12 +159,18 @@ describe('normalizeVerdict / shouldVerify / bundle', () => {
     expect(normalizeVerdict({ verdict: 'fail', defects: ['a', ' a ', 'b'] }).defects).toEqual(['a', 'b']);
   });
 
-  it('shouldVerify: auto cần ghi tệp thành công hoặc ≥3 lệnh & ≥4 vòng, suy luận ≥ medium; off không bao giờ; always bỏ qua điều kiện', () => {
+  it('shouldVerify: auto cần sửa ≥ 2 tệp, hoặc sửa tệp trong lượt ≥ 4 vòng, hoặc ≥3 lệnh & ≥4 vòng; suy luận ≥ medium; off không bao giờ; always bỏ qua điều kiện', () => {
     const base = { mode: 'auto' as const, thinkingLevel: 'medium' as const, sessionMode: 'default' as const, stop: 'end_turn' as const, aborted: false, wrapUp: false };
-    const wrote = { turns: 2, execs: 0, calls: [{ callId: '1', name: 'write_file', risk: 'write' as const, input: { path: 'a' }, turn: 1, ts: 0, ok: true, resultHead: '' }] };
+    const w = (id: string, path: string, name = 'write_file') => ({ callId: id, name, risk: 'write' as const, input: { path }, turn: 1, ts: 0, ok: true, resultHead: '' });
+    const wrote = { turns: 4, execs: 0, calls: [w('1', 'a')] };
     const failedWrite = { ...wrote, calls: [{ ...wrote.calls[0], ok: false }] };
     const qa = { turns: 1, execs: 0, calls: [] };
     const cmds = { turns: 4, execs: 3, calls: [] };
+    // (0.4.13) sửa nhanh một chỗ (đọc → sửa → trả lời): không gọi agent kiểm tra (~20k token); sửa 2 tệp thì có; ghi ký ức không bao giờ
+    expect(shouldVerify({ ...base, trace: { turns: 3, execs: 0, calls: [w('1', 'a')] } })).toBe(false);
+    expect(shouldVerify({ ...base, trace: { turns: 2, execs: 0, calls: [w('1', 'a'), w('2', 'b', 'edit_file')] } })).toBe(true);
+    expect(shouldVerify({ ...base, trace: { turns: 2, execs: 0, calls: [w('1', 'a'), w('2', 'a', 'edit_file')] } })).toBe(false);
+    expect(shouldVerify({ ...base, trace: { turns: 6, execs: 0, calls: [w('1', 'MEMORY.md', 'remember')] } })).toBe(false);
     expect(shouldVerify({ ...base, trace: wrote })).toBe(true);
     expect(shouldVerify({ ...base, trace: failedWrite })).toBe(false);
     expect(shouldVerify({ ...base, trace: qa })).toBe(false);
@@ -291,7 +297,8 @@ function rig(script: Step[], settings: Partial<VerifierSettings> & { gate?: bool
   const state: Rig = { h: undefined as unknown as Harness, runs: 0, beginDuringVerify: [] };
   let baseRunner: VerifierRunner | undefined;
   const ext = createVerifierExtension({
-    settings: () => ({ mode: settings.mode ?? 'auto', model: settings.model, maxRounds: settings.maxRounds }),
+    // Kịch bản tích hợp ngắn (một lần ghi, 2 vòng) là để thử LUỒNG kiểm tra; điều kiện tự kích hoạt (auto) được thử riêng — nên mặc định ở đây là 'always'. (0.4.13)
+    settings: () => ({ mode: settings.mode ?? 'always', model: settings.model, maxRounds: settings.maxRounds }),
     registry: () => registry!,
     run: async (req) => {
       state.runs++;
@@ -423,14 +430,36 @@ describe('verifier — tích hợp', () => {
     expect(off.runs).toBe(0);
     expect(verifyStates(off.h.events)).toEqual([]);
 
-    const qa = rig([() => textTurn('2 + 2 = 4')]);
+    const qa = rig([() => textTurn('2 + 2 = 4')], { mode: 'auto' });
     expect((await qa.h.run('2 + 2 bằng mấy?')).stopReason).toBe('end_turn');
     expect(qa.runs).toBe(0);
 
-    const low = rig([() => toolTurn([{ name: 'write_file', input: { path: 'a.txt', content: 'x' } }]), () => textTurn('xong')]);
+    const low = rig([() => toolTurn([{ name: 'write_file', input: { path: 'a.txt', content: 'x' } }]), () => textTurn('xong')], { mode: 'auto' });
     low.h.session.thinkingLevel = 'low';
     expect((await low.h.run('ghi')).stopReason).toBe('end_turn');
     expect(low.runs).toBe(0);
+  });
+
+  it('(0.4.13) auto: sửa nhanh một tệp hay chỉ ghi ký ức → không gọi agent kiểm tra; sửa hai tệp → có', async () => {
+    const quick = rig([() => toolTurn([{ name: 'write_file', input: { path: 'a.txt', content: 'x' } }]), () => textTurn('xong')], { mode: 'auto' });
+    expect((await quick.h.run('ghi')).stopReason).toBe('end_turn');
+    expect(quick.runs).toBe(0);
+
+    const mem = rig([() => toolTurn([{ name: 'remember', input: { text: 'Người dùng thích câu trả lời ngắn' } }]), () => textTurn('đã nhớ')], { mode: 'auto' });
+    expect((await mem.h.run('nhớ giúp: tôi thích câu trả lời ngắn')).stopReason).toBe('end_turn');
+    expect(mem.runs).toBe(0);
+
+    const two = rig(
+      [
+        () => toolTurn([{ name: 'write_file', input: { path: 'a.txt', content: 'x' } }, { name: 'write_file', input: { path: 'b.txt', content: 'y' } }]),
+        () => textTurn('xong'),
+        () => toolTurn([{ name: 'submit_verdict', input: { verdict: 'pass' } }]),
+        () => textTurn('ok'),
+      ],
+      { mode: 'auto' },
+    );
+    expect((await two.h.run('ghi hai tệp')).stopReason).toBe('end_turn');
+    expect(two.runs).toBe(1);
   });
 
   it('always: hỏi-đáp thuần cũng được kiểm tra; pass → một dòng "đạt"', async () => {

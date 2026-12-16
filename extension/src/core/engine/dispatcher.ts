@@ -22,12 +22,17 @@ import type { ActiveExtension, PermissionAdvice } from './seams';
 import type { SessionState, ToolContext, ToolDef, ToolHost, ToolResult } from './types';
 
 export const MAX_TOOL_RESULT_CHARS = 40_000;
+/** Công cụ trả đầu ra lệnh: khi quá dài thì giữ đuôi nhiều hơn (xem truncateForModel). */
+const TAIL_HEAVY_TOOLS = new Set(['run_command', 'command_output']);
 
-/** Giữ đầu và đuôi, bỏ giữa — đầu/đuôi thường chứa nhiều thông tin nhất (lỗi nằm ở cuối). */
-export function truncateForModel(text: string, max = MAX_TOOL_RESULT_CHARS): string {
+/**
+ * Giữ đầu và đuôi, bỏ giữa — đầu/đuôi thường chứa nhiều thông tin nhất. `bias: 'tail'` (0.4.13, đầu ra lệnh): giữ ĐUÔI nhiều hơn — lỗi, tổng kết test, dòng
+ * «FAILED» nằm ở cuối, còn đầu (mã thoát + vài dòng đầu) vẫn được giữ.
+ */
+export function truncateForModel(text: string, max = MAX_TOOL_RESULT_CHARS, bias: 'head' | 'tail' = 'head'): string {
   if (text.length <= max) return text;
-  const head = Math.floor(max * 0.6);
-  const tail = Math.floor(max * 0.25);
+  const head = Math.floor(max * (bias === 'tail' ? 0.25 : 0.6));
+  const tail = Math.floor(max * (bias === 'tail' ? 0.6 : 0.25));
   const cut = text.length - head - tail;
   return `${sliceSafe(text, 0, head)}\n\n[… đã lược bỏ ${cut.toLocaleString('en-US')} ký tự ở giữa để tiết kiệm ngữ cảnh …]\n\n${sliceSafe(text, text.length - tail)}`;
 }
@@ -150,7 +155,7 @@ export class ToolDispatcher {
         type: 'tool_result',
         toolUseId: call.id,
         name: call.name,
-        content: truncateForModel(res.content, maxChars),
+        content: truncateForModel(res.content, maxChars, TAIL_HEAVY_TOOLS.has(call.name) ? 'tail' : 'head'),
         isError: finalState !== 'done',
         images: res.images,
       };

@@ -72,9 +72,52 @@ const IDE_IDENTITY = "works inside the user's VS Code.";
 const CLI_IDENTITY = "works in the user's terminal, as the Locaith CLI (the `locaith` command).";
 const CLI_SURFACE_LINE = "Surface: the user's terminal (the Locaith CLI), not VS Code — there is no editor, no open-file or selection context and no diagnostics panel.";
 
+/** (0.4.13) Dòng thay cho «kiểm tra chẩn đoán của VS Code» ở terminal (không có bảng chẩn đoán, không có `get_diagnostics`). */
+const CLI_CHECKS_LINE =
+  "- **After editing code, run the project's own checks** (type check, linter, tests or build — whichever exists). The terminal has no diagnostics panel; never report done while an error you introduced is still there.";
+const IDE_DIAGNOSTICS_PREFIX = "- **After editing code, check the editor's diagnostics.**";
+
+/**
+ * Hiến pháp cho terminal: câu nhận diện nói đúng là Locaith CLI; bỏ những điều chỉ có ở VS Code — chẩn đoán của trình soạn thảo (`get_diagnostics` không có ở CLI) và
+ * ảnh «trước/sau» đặt trong khung chat (`ui-truoc-sau` / `show_before_after`) — để model không đi tìm công cụ không tồn tại và mỗi lần gọi bớt vài trăm token.
+ */
+function cliConstitution(c: string): string {
+  return c
+    .replace(IDE_IDENTITY, CLI_IDENTITY)
+    .split('\n')
+    .filter((l) => !l.includes('`ui-truoc-sau`'))
+    .map((l) => (l.startsWith(IDE_DIAGNOSTICS_PREFIX) ? CLI_CHECKS_LINE : l))
+    .join('\n');
+}
+
+/**
+ * (0.4.13) Khối riêng của họ Locaith cho terminal. Bản chung dặn nạp kỹ năng `ghi-nho-memory` (5,7k ký tự) ở ĐẦU MỖI cuộc trò chuyện và nói hệ thống tự lưu tóm tắt vào
+ * Bio-Memory khi nén — ở CLI ký ức đã tự nạp vào khối <memory>, có công cụ `remember`, và CLI không tự lưu vào Bio-Memory. Thay đúng ba dòng đó (test kiểm từng dòng).
+ */
+export const CLI_ADDENDUM_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  [
+    '2. `ghi-nho-memory` — ghi nhớ lâu dài: sở thích, quy ước dự án, quyết định đã chốt; khi nào nhớ, nhớ gì, lưu ở đâu. Nạp MỘT lần ở đầu mỗi cuộc trò chuyện mới.',
+    '2. `ghi-nho-memory` — cách tổ chức ký ức lâu dài; chỉ nạp khi người dùng hỏi (ký ức đã tự nạp vào khối <memory>, ghi mới bằng `remember`).',
+  ],
+  [
+    '- Ngữ cảnh 1 triệu token không vô hạn: khi gần đầy, hệ thống TỰ lưu tóm tắt vào Bio-Memory rồi mới nén. Sau khi nén cần chi tiết cũ thì `recall`, đừng đoán.',
+    '- Ngữ cảnh 1 triệu token không vô hạn: khi gần đầy, hệ thống tự nén phần cũ thành bản tóm tắt có cấu trúc. Sau khi nén cần chi tiết cũ thì đọc lại tệp (hoặc `recall`), đừng đoán.',
+  ],
+  [
+    '- Chưa có Bio-Memory: dùng tệp theo `ghi-nho-memory`; không nói đã nhớ lâu dài khi chưa lưu được ở đâu.',
+    '- Chưa có Bio-Memory: ghi bằng `remember`; không nói đã nhớ lâu dài khi chưa lưu được ở đâu.',
+  ],
+];
+
+export function locaithAddendumFor(surface: PromptSurface = 'vscode'): string {
+  const base = locaithAddendum.trim();
+  if (surface !== 'cli') return base;
+  return CLI_ADDENDUM_REPLACEMENTS.reduce((s, [from, to]) => s.replace(from, to), base);
+}
+
 export function constitutionFor(profile: PromptProfile = 'ide', surface: PromptSurface = 'vscode'): string {
-  // giữ nguyên từng byte với VS Code: dấu vân tay prompt-cache của bản IDE không đổi. Terminal chỉ đổi đúng câu nhận diện ở đầu.
-  if (profile !== 'browser') return surface === 'cli' ? constitution.trim().replace(IDE_IDENTITY, CLI_IDENTITY) : constitution.trim();
+  // giữ nguyên từng byte với VS Code: dấu vân tay prompt-cache của bản IDE không đổi. Terminal đổi câu nhận diện và bỏ phần chỉ có ở VS Code (cliConstitution).
+  if (profile !== 'browser') return surface === 'cli' ? cliConstitution(constitution.trim()) : constitution.trim();
   const base = sections(constitution);
   const over = sections(constitutionBrowser);
   const intro = over.find((s) => !s.startsWith('# ')) ?? base[0];
@@ -104,7 +147,7 @@ export function buildSystemPrompt(i: SystemPromptInput): string {
   const roots = i.host.workspaceRoots();
   const parts: string[] = [constitutionFor(profile, surface)];
   // Phần tĩnh của riêng họ mô hình Locaith đứng ngay sau hiến pháp để cùng nằm trong tiền tố được prompt-cache của hãng.
-  if (profile === 'ide' && i.providerId === LOCAITH_PROVIDER_ID) parts.push(`<locaith_model>\n${locaithAddendum.trim()}\n</locaith_model>`);
+  if (profile === 'ide' && i.providerId === LOCAITH_PROVIDER_ID) parts.push(`<locaith_model>\n${locaithAddendumFor(surface)}\n</locaith_model>`);
 
   const env =
     profile === 'browser'

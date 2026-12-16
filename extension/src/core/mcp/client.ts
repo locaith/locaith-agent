@@ -181,6 +181,9 @@ export class McpClient {
       this.stderrTail = (this.stderrTail + d).slice(-4000);
       this.hooks.log('debug', `[mcp:${this.name}] ${d.trimEnd().slice(0, 300)}`);
     });
+    // (0.4.13) Server chết đúng lúc ta đang ghi (vd. `notifications/cancelled` khi bấm Esc) → EPIPE/EOF trên stdin. Không có trình nghe 'error' thì Node ném
+    // lỗi không bắt được và CẢ CLI thoát. Ghi nhật ký là đủ: sự kiện 'exit' bên dưới sẽ báo server đã dừng.
+    sp.stdin?.on('error', (e) => this.hooks.log('debug', `[mcp:${this.name}] stdin: ${e.message}`));
     sp.on('error', (e) => this.onExit(`Không chạy được "${cfg.command}": ${e.message}`));
     sp.on('exit', (code, sig) => this.onExit(`Server MCP dừng (mã ${code ?? sig ?? '?'})`));
   }
@@ -234,8 +237,17 @@ export class McpClient {
     }
   }
 
-  private write(msg: unknown): void {
-    this.proc?.stdin?.write(`${JSON.stringify(msg)}\n`);
+  /** Ghi một thông điệp JSON-RPC; `false` khi không ghi được (server đã đóng stdin / đã chết). */
+  private write(msg: unknown): boolean {
+    const stdin = this.proc?.stdin;
+    if (!stdin || stdin.destroyed || stdin.writableEnded) return false;
+    try {
+      stdin.write(`${JSON.stringify(msg)}\n`);
+      return true;
+    } catch (e) {
+      this.hooks.log('debug', `[mcp:${this.name}] ghi lỗi: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
   }
 
   async request(method: string, params?: unknown, o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
@@ -272,7 +284,14 @@ export class McpClient {
           reject(e);
         },
       });
-      this.write({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) });
+      if (!this.write({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) })) {
+        const p = this.pending.get(id);
+        this.pending.delete(id);
+        if (p) {
+          clearTimeout(p.timer);
+          p.reject(new Error('Server MCP đã dừng (không nhận được yêu cầu).'));
+        }
+      }
     });
   }
 

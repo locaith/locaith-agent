@@ -131,11 +131,13 @@ Mã thoát: 0 xong · 1 lỗi/chưa xong · 2 dùng sai · 127 thiếu Node · 1
   <dự-án>/.locaith/settings.json        dự án (chia sẻ qua git)
   <dự-án>/.locaith/settings.local.json  cục bộ (không commit)
   Ví dụ: { "agent": { "compactAtPercent": 90 }, "permissions": { "allow": ["Bash(npm test:*)"] }, "checkpoints": { "enabled": true } }
-Biến môi trường: LOCAITH_API_KEY, LOCAITH_LANG=vi|en, NO_COLOR, LOCAITH_ASCII=1, LOCAITH_HOME (đổi thư mục «nhà»: dữ liệu nằm ở $LOCAITH_HOME/.locaith thay vì ~/.locaith).
+Biến môi trường: LOCAITH_API_KEY, LOCAITH_LANG=vi|en, NO_COLOR, LOCAITH_ASCII=1, LOCAITH_HOME (đổi thư mục «nhà»: dữ liệu nằm ở $LOCAITH_HOME/.locaith thay vì ~/.locaith), LOCAITH_NO_REMOTE_CATALOG=1 (không tải danh mục model từ locaith.ai; cài đặt "models.remoteCatalog": false cũng được).
+Danh sách model: hỏi thẳng từng hãng bằng khoá của bạn (lưu ở ~/.locaith/cache, dùng ngay lần mở sau) + danh mục nhỏ trên locaith.ai — model mới hiện ra mà không cần cài bản mới.
 Cài đặt của dự án chỉ có tác dụng đầy đủ khi bạn TIN CẬY thư mục (hỏi lần đầu); chưa tin cậy thì chỉ được thêm luật ask/deny.`,
   permissions: `QUYỀN
 Chế độ (Shift+Tab hoặc --permission-mode): default (hỏi trước khi sửa/chạy lệnh) · acceptEdits (tự nhận chỉnh sửa tệp) · plan (chỉ đọc và lập kế hoạch) · bypassPermissions (không hỏi — thận trọng).
 Luật (cài đặt permissions.allow / ask / deny, hoặc /permissions): cú pháp tool(đặc-tả) — Bash(npm test:*) · Edit(src/**) · Read(.env*) · WebFetch(domain:github.com) · mcp__máy-chủ__*.
+Tên kiểu Claude Code và tên nội bộ đều được: Bash = run_command, Read = read_file, Edit/MultiEdit = edit_file, Write = write_file, LS = list_dir, Glob, Grep, WebFetch = fetch_url, WebSearch = web_search. Đường dẫn: //tuyệt/đối/** · ~/thư-mục-nhà/** · /tính-từ-gốc-dự-án/**.
 Thứ tự: deny > ask > allow, tính TRƯỚC chế độ. Lệnh ghép (&&, ;, |) phải khớp từng phần. "Luôn cho phép…" trên hộp xin quyền ghi luật vào cài đặt.
 Mọi thao tác ngoài thư mục làm việc, tệp bí mật (.env, khoá) và lệnh nguy hiểm luôn hỏi (trừ bypassPermissions).`,
   providers: `NHÀ CUNG CẤP MÔ HÌNH — dùng khoá/API của hãng khác hoặc máy chủ riêng
@@ -243,11 +245,13 @@ Exit codes: 0 done · 1 error/unfinished · 2 usage · 127 Node missing · 130 i
   <project>/.locaith/settings.json      project (shared via git)
   <project>/.locaith/settings.local.json  local (not committed)
   Example: { "agent": { "compactAtPercent": 90 }, "permissions": { "allow": ["Bash(npm test:*)"] }, "checkpoints": { "enabled": true } }
-Environment: LOCAITH_API_KEY, LOCAITH_LANG=vi|en, NO_COLOR, LOCAITH_ASCII=1, LOCAITH_HOME (changes the "home" folder: data lives in $LOCAITH_HOME/.locaith instead of ~/.locaith).
+Environment: LOCAITH_API_KEY, LOCAITH_LANG=vi|en, NO_COLOR, LOCAITH_ASCII=1, LOCAITH_HOME (changes the "home" folder: data lives in $LOCAITH_HOME/.locaith instead of ~/.locaith), LOCAITH_NO_REMOTE_CATALOG=1 (do not fetch the model catalog from locaith.ai; or the setting "models.remoteCatalog": false).
+Model lists: each vendor is asked directly with your key (saved in ~/.locaith/cache, used at once next time) plus a small catalog on locaith.ai — new models show up without installing a new version.
 Project settings only take full effect when you TRUST the folder (asked on first run); untrusted folders can only add ask/deny rules.`,
   permissions: `PERMISSIONS
 Modes (Shift+Tab or --permission-mode): default (ask before edits/commands) · acceptEdits (auto-accept file edits) · plan (read-only planning) · bypassPermissions (no prompts — be careful).
 Rules (settings permissions.allow / ask / deny, or /permissions): tool(spec) — Bash(npm test:*) · Edit(src/**) · Read(.env*) · WebFetch(domain:github.com) · mcp__server__*.
+Claude Code names and internal names both work: Bash = run_command, Read = read_file, Edit/MultiEdit = edit_file, Write = write_file, LS = list_dir, Glob, Grep, WebFetch = fetch_url, WebSearch = web_search. Paths: //absolute/** · ~/home-folder/** · /from-project-root/**.
 Order: deny > ask > allow, evaluated BEFORE the mode. Compound commands (&&, ;, |) must match on every part. "Always allow…" on the prompt writes a rule into settings.
 Anything outside the working folder, secret files (.env, keys) and dangerous commands always ask (except bypassPermissions).`,
   providers: `MODEL PROVIDERS — use another vendor's key/API or your own server

@@ -50,6 +50,13 @@ export const CLEAR_TO_RATIO = 0.78;
 export const TRIM_MIN_FREED_RATIO = 0.15;
 
 /**
+ * (0.4.13 / 0.7.33) Đợt lược SỚM — khi ngữ cảnh mới vượt ngưỡng LƯỢC mà chưa tới ngưỡng NÉN, chỉ xảy ra ở cửa sổ ≤ 400k (cửa sổ 1M lược đúng lúc chạm trần 400k) —
+ * còn phải giải phóng ít nhất tỉ lệ này của ngưỡng nén (cửa sổ 200k: ≥ 40k token; 128k: ≥ ~25k). Phần không lược được chiếm nhiều chỗ trong cửa sổ nhỏ, nên chỉ có
+ * quy tắc 15% thì cứ 7–12 lượt lại một đợt lược vài chục nghìn token, mỗi đợt ghi lại cả tiền tố vào bộ nhớ đệm. Không đạt → chưa lược, đợi dồn đủ một đợt lớn.
+ */
+export const TRIM_MIN_BATCH_OF_THRESHOLD = 0.25;
+
+/**
  * 0.7.22: khi TÓM TẮT, phần đuôi giữ nguyên văn không vượt tỉ lệ này của ngưỡng nén (tính bằng token ước lượng), ít nhất `KEEP_TAIL_MIN_MESSAGES` tin.
  * Trước đó giữ cứng 20 tin: khi 20 tin cuối nặng (kết quả công cụ dài) thì tóm tắt xong vẫn sát ngưỡng → vài lượt sau lại nén, mỗi lần chỉ giải phóng ít token.
  */

@@ -13,7 +13,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { LLMProvider, ModelInfo, ModelListResult } from '../types';
+import { ProviderError, type LLMProvider, type ModelInfo, type ModelListResult } from '../types';
 
 export interface CatalogEntryConfig {
   provider: LLMProvider;
@@ -30,15 +30,39 @@ export interface CatalogOptions {
   ttlMs?: number;
   failTtlMs?: number;
   log?: (message: string) => void;
+  /**
+   * (0.4.13) Gọi sau mỗi lần lấy danh sách THẬT thành công (danh sách thô của hãng, chưa bổ sung từ dự phòng) — để nơi chạy lưu xuống đĩa và lần mở sau
+   * biết ngay model mới cùng cửa sổ ngữ cảnh của nó, không phải chờ mạng. `fp` là dấu vân của khoá (băm, không phải khoá).
+   */
+  onLive?: (id: string, record: CatalogSeed) => void;
+}
+
+/** Danh sách thật đã lưu (đĩa) để nạp lại khi mở lần sau. */
+export interface CatalogSeed {
+  fp: string;
+  fetchedAt: number;
+  models: ModelInfo[];
+}
+
+/** Lý do không lấy được danh sách thật: khoá bị từ chối · không tới được máy chủ · khác. */
+export type CatalogErrorKind = 'auth' | 'network' | 'other';
+
+export function catalogErrorKind(err: unknown): CatalogErrorKind {
+  if (err instanceof ProviderError) {
+    if (err.kind === 'auth' || err.status === 401 || err.status === 403) return 'auth';
+    if (err.kind === 'network' || err.kind === 'timeout') return 'network';
+  }
+  return 'other';
 }
 
 interface CacheState {
   fp: string;
   at: number;
   failed: boolean;
-  /** null = chưa từng lấy được. */
+  /** null = chưa từng lấy được. Danh sách THÔ của hãng — nhãn/cửa sổ được bổ sung từ dự phòng lúc đọc (dự phòng có thể được cập nhật sau, xem setFallback). */
   models: ModelInfo[] | null;
   error?: string;
+  errorKind?: CatalogErrorKind;
   /** Thời điểm lấy THÀNH CÔNG gần nhất. */
   fetchedAt?: number;
 }
@@ -46,7 +70,7 @@ interface CacheState {
 export const MODELS_TTL_MS = 60 * 60 * 1000;
 export const MODELS_FAIL_TTL_MS = 2 * 60 * 1000;
 
-function fingerprint(key: string): string {
+export function fingerprint(key: string): string {
   return createHash('sha256').update(key).digest('hex').slice(0, 16);
 }
 
@@ -82,12 +106,14 @@ export class ModelCatalog {
   private readonly ttlMs: number;
   private readonly failTtlMs: number;
   private readonly log?: (message: string) => void;
+  private readonly onLive?: (id: string, record: CatalogSeed) => void;
 
   constructor(opts: CatalogOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.ttlMs = opts.ttlMs ?? MODELS_TTL_MS;
     this.failTtlMs = opts.failTtlMs ?? MODELS_FAIL_TTL_MS;
     this.log = opts.log;
+    this.onLive = opts.onLive;
   }
 
   register(cfg: CatalogEntryConfig): void {
@@ -105,6 +131,22 @@ export class ModelCatalog {
   invalidate(id: string): void {
     this.state.delete(id);
     this.inflight.delete(id);
+  }
+
+  /** (0.4.13) Thay danh sách dự phòng (dựng sẵn + danh mục từ xa) mà KHÔNG bỏ danh sách thật đã đệm: lần đọc sau tự bổ sung nhãn/cửa sổ mới. */
+  setFallback(id: string, fallback: ModelInfo[]): void {
+    const e = this.entries.get(id);
+    if (e) e.fallback = fallback;
+  }
+
+  /**
+   * (0.4.13) Nạp danh sách thật đã lưu từ lần chạy trước (chỉ khi bộ nhớ chưa có gì). `fetchedAt` giữ nguyên nên TTL vẫn đúng: cũ quá 1 giờ thì lần `list()`
+   * kế tiếp hỏi lại hãng; trong lúc chờ, giao diện và cửa sổ ngữ cảnh dùng ngay danh sách này. Khoá đã đổi (dấu vân khác) → `list()` bỏ nó.
+   */
+  seed(id: string, record: CatalogSeed): boolean {
+    if (!this.entries.has(id) || this.state.has(id) || !record.models.length) return false;
+    this.state.set(id, { fp: record.fp, at: record.fetchedAt, failed: false, models: record.models, fetchedAt: record.fetchedAt });
+    return true;
   }
 
   /** Kết quả đã biết gần nhất mà KHÔNG gọi mạng (để vẽ giao diện lần đầu); undefined nếu chưa có gì. */
@@ -152,10 +194,17 @@ export class ModelCatalog {
           fp,
           at: this.now(),
           failed: false,
-          models: enrichModels(live, e.fallback),
+          models: live,
           fetchedAt: this.now(),
         };
         this.state.set(id, next);
+        if (live.length && this.onLive) {
+          try {
+            this.onLive(id, { fp, fetchedAt: next.at, models: live });
+          } catch {
+            /* lưu đĩa hỏng không được làm hỏng danh sách */
+          }
+        }
         const result = this.fromState(e, next, 'live');
         return result;
       } catch (err) {
@@ -169,6 +218,7 @@ export class ModelCatalog {
           failed: true,
           models: prev && prev.fp === fp ? prev.models : null,
           error: message,
+          errorKind: catalogErrorKind(err),
           fetchedAt: prev && prev.fp === fp ? prev.fetchedAt : undefined,
         };
         this.state.set(id, failed);
@@ -199,15 +249,17 @@ export class ModelCatalog {
   private fromState(e: CatalogEntryConfig, st: CacheState, liveSource: 'live' | 'cache'): ModelListResult {
     if (st.models && st.models.length > 0) {
       const result: ModelListResult = {
-        models: withPinned(st.models, e.pinned),
+        models: withPinned(enrichModels(st.models, e.fallback), e.pinned),
         source: liveSource,
         fetchedAt: st.fetchedAt,
       };
       if (st.failed && st.error) result.error = st.error;
+      if (st.failed && st.errorKind) result.errorKind = st.errorKind;
       return result;
     }
     const result: ModelListResult = { models: withPinned(e.fallback, e.pinned), source: 'fallback' };
     if (st.error) result.error = st.error;
+    if (st.errorKind) result.errorKind = st.errorKind;
     return result;
   }
 }

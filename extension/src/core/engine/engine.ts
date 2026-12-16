@@ -81,7 +81,7 @@ export interface EngineDeps {
   now?: () => Date;
   /** Đọc tệp hướng dẫn dự án (LOCAITH.md…). Không có → không nạp (bản trình duyệt không có workspace). */
   loadInstructions?(names: string[]): Promise<{ file: string; text: string } | null>;
-  /** Đọc lại ký ức bền (`.locaith/memory/MEMORY.md` của dự án + của người dùng) ở mỗi lượt. */
+  /** Đọc ký ức bền (`.locaith/memory/MEMORY.md` của dự án + của người dùng): lúc bắt đầu phiên và sau mỗi lần nén/lược (ảnh chụp theo phiên, xem PROMPT_SNAPSHOTS). */
   loadMemory?(): Promise<import('./memory').MemorySnapshot | null>;
   /** Hồ sơ prompt: 'ide' (mặc định, VS Code) hoặc 'browser' (trợ lý trong Chrome/Edge). Thông tin hay đổi (tab đang mở) KHÔNG vào system prompt. */
   profile?: 'ide' | 'browser';
@@ -143,6 +143,24 @@ const REPEAT_EXEMPT = new Set(['todo_write', 'scratchpad', 'load_skill', 'search
 
 /** Công cụ tạo/sửa artifact: đầu ra là tài liệu, không phải mã nguồn — không kích hoạt cổng "phải chạy kiểm chứng". */
 const ARTIFACT_TOOLS = new Set(['create_artifact', 'update_artifact', 'list_artifact_types']);
+/** (0.4.13 / 0.7.33) Công cụ ghi KÝ ỨC (không phải tệp của dự án): không đòi chạy kiểm chứng, không gọi agent kiểm tra. */
+const MEMORY_TOOLS = new Set(['remember']);
+
+/**
+ * (0.4.13 / 0.7.33) ẢNH CHỤP chỉ dẫn dự án + ký ức đưa vào system prompt, theo PHIÊN. Trước đây hai thứ này được đọc lại từ đĩa ở MỖI lần gọi model: một lần
+ * `remember` (hay phiên khác ghi ký ức) đổi system prompt → cả ngữ cảnh phía sau lỡ bộ nhớ đệm prompt (cổng Locaith/DeepSeek: giá lỡ ~50 lần giá trúng; Anthropic:
+ * ghi lại cả tiền tố và xoá khối suy luận). Giờ:
+ *  - ký ức: chụp một lần, chụp lại sau mỗi lần nén/lược (khi đó tiền tố đằng nào cũng ghi lại) — model đã biết điều nó vừa ghi qua chính lệnh `remember`;
+ *  - chỉ dẫn dự án (LOCAITH.md / AGENTS.md / CLAUDE.md, thường do người dùng sửa): đọc lại ở RANH GIỚI lượt người dùng, chỉ thay khi nội dung đổi.
+ * WeakMap theo đối tượng phiên: phiên mới / mở lại phiên = chụp mới; không lưu xuống đĩa.
+ */
+interface PromptSnapshot {
+  instructions: { file: string; text: string } | null;
+  memory: import('./memory').MemorySnapshot | null;
+  /** Số lần nén + lược lúc chụp ký ức. */
+  edits: string;
+}
+const PROMPT_SNAPSHOTS = new WeakMap<SessionState, PromptSnapshot>();
 
 /** Dấu vân tay của phần "tiền tố" mà khối suy luận ký vào: system prompt và định nghĩa công cụ (thứ tự công cụ không quan trọng). */
 function promptFingerprint(system: string, specs: ReadonlyArray<{ name: string; description: string; inputSchema: unknown }>): string {
@@ -260,6 +278,8 @@ export class AgentEngine {
     let emptyLowerRetried = false;
     let levelOverride: SessionState['thinkingLevel'] | null = null;
     let stallRetried = false;
+    /** (0.4.13) Đã thử lại một lần vì mất kết nối GIỮA luồng (xem nhánh catch). */
+    let netRetried = false;
     let partialText = '';
     // (0.7.4) chống trượt sang tiếng Trung/Nhật/Hàn (languageGuard.ts): đã hỏi lại một lần trong lần chạy này? · dòng nhắc cho lần gọi kế tiếp.
     let languageRetried = false;
@@ -365,9 +385,10 @@ export class AgentEngine {
         // có `tools`, và danh sách công cụ đổi cũng làm hỏng khối suy luận đã ký) nhưng cấm gọi bằng `toolChoice: 'none'`.
         const specs = this.d.registry.specs(session, unlocked);
         const available = new Set(specs.map((s) => s.name));
-        const instructions = this.d.loadInstructions ? await this.d.loadInstructions(settings.instructionFiles) : null;
-        // Ký ức đọc lại từ đĩa mỗi lượt: không phụ thuộc lịch sử, nên nén ngữ cảnh bao nhiêu lần cũng còn.
-        const memory = this.d.loadMemory ? formatMemoryBlock(await this.d.loadMemory().catch(() => null), lang) : null;
+        // Ký ức + chỉ dẫn dự án: ảnh chụp theo phiên (xem PROMPT_SNAPSHOTS) — không phụ thuộc lịch sử nên nén bao nhiêu lần cũng còn, mà không phá bộ nhớ đệm mỗi lần ghi ký ức.
+        const snap = await this.promptSnapshot(session, settings.instructionFiles);
+        const instructions = snap.instructions;
+        const memory = formatMemoryBlock(snap.memory, lang);
         const promptedThinking = !!this.d.thinkTags && session.thinkingLevel !== 'off';
         const system = buildSystemPrompt({
           host: this.d.host,
@@ -440,6 +461,8 @@ export class AgentEngine {
 
         let done: Extract<ProviderEvent, { type: 'done' }> | null = null;
         let queued = false;
+        /** (0.4.13) Lần gọi này đã nhận được sự kiện nào từ model chưa (để phân biệt «mất mạng giữa luồng» với lỗi trước token đầu — lớp provider đã tự thử lại loại sau). */
+        let streamed = false;
         // (0.6.31) Dòng ngân sách vòng: model không thể biết còn bao nhiêu lượt nếu harness không nói.
         // Gắn vào ĐUÔI tin nhắn cuối của payload (không sửa lịch sử đã lưu) → tiền tố nguyên vẹn cho prompt-cache.
         // (0.7.2) Ảnh cũ ngoài `maxImagesInContext` ảnh gần nhất → dòng chữ trong bản gửi (lịch sử đã lưu không đổi).
@@ -500,11 +523,22 @@ export class AgentEngine {
               queued = false;
               this.d.onQueue?.(null);
             }
+            if (ev.type !== 'queue' && ev.type !== 'retry') streamed = true;
             interceptor.onEvent(ev);
             if (ev.type === 'done') done = ev;
           }
         } catch (err) {
           await interceptor.finish();
+          // (0.4.13) Mất kết nối GIỮA luồng (đã nhận một phần — Wi-Fi chập chờn, máy ngủ, cổng khởi động lại): như model treo, thử lại ĐÚNG MỘT LẦN với cùng lịch sử,
+          // phần đang hiện được gỡ. Trước đây lượt kết thúc ngay với lỗi «Kết nối bị ngắt giữa chừng». Lần hai vẫn hỏng thì báo lỗi như cũ.
+          if (!signal.aborted && !watchdog.stall && streamed && !netRetried && err instanceof ProviderError && (err.kind === 'network' || err.kind === 'timeout')) {
+            netRetried = true;
+            if (partialText) emit({ t: 'text', id, delta: '', trimTail: partialText.length });
+            notice('warn', t(lang, 'networkRetry'));
+            turns--; // lần thử lại không tính vào ngân sách vòng
+            trace.turns = turns;
+            continue;
+          }
           // (lane:output-timeouts) Watchdog ngắt (KHÔNG phải người dùng bấm Dừng): thử lại đúng một lần với cùng lịch sử; lần hai thì chốt
           // lượt bằng phần đã có + nút «Chạy tiếp» + thông báo nói rõ nguyên nhân.
           if (watchdog.stall && !signal.aborted) {
@@ -536,6 +570,7 @@ export class AgentEngine {
         }
         await interceptor.finish();
         stallRetried = false;
+        netRetried = false;
         erasedPartial = '';
 
         if (!done) {
@@ -836,6 +871,36 @@ export class AgentEngine {
     }
   }
 
+  /**
+   * (0.4.13 / 0.7.33) Chỉ dẫn dự án + ký ức cho system prompt của lần gọi này — xem PROMPT_SNAPSHOTS. Đọc lỗi → giữ bản đã chụp (hoặc null), không làm hỏng lượt chạy.
+   */
+  private async promptSnapshot(session: SessionState, instructionFiles: string[]): Promise<PromptSnapshot> {
+    const edits = `${session.contextStats?.compactions ?? 0}:${session.contextStats?.clearedResults ?? 0}`;
+    const loadInstructions = async () => (this.d.loadInstructions ? await this.d.loadInstructions(instructionFiles).catch(() => null) : null);
+    const loadMemory = async () => (this.d.loadMemory ? await this.d.loadMemory().catch(() => null) : null);
+    const prev = PROMPT_SNAPSHOTS.get(session);
+    if (!prev) {
+      const snap: PromptSnapshot = { instructions: await loadInstructions(), memory: await loadMemory(), edits };
+      PROMPT_SNAPSHOTS.set(session, snap);
+      return snap;
+    }
+    // Vừa nén/lược: tiền tố đằng nào cũng ghi lại vào bộ nhớ đệm → chụp lại ký ức (và chỉ dẫn) cho mới, không tốn thêm.
+    if (prev.edits !== edits) {
+      prev.memory = (await loadMemory()) ?? prev.memory;
+      prev.instructions = await loadInstructions();
+      prev.edits = edits;
+      return prev;
+    }
+    // Ranh giới lượt NGƯỜI DÙNG (không phải giữa vòng công cụ): người dùng có thể vừa sửa LOCAITH.md / AGENTS.md → áp ngay, chỉ khi nội dung thật sự đổi.
+    const last = session.messages[session.messages.length - 1];
+    const atUserTurn = !!last && last.role === 'user' && !last.synthetic && !last.content.some((b) => b.type === 'tool_result');
+    if (atUserTurn) {
+      const fresh = await loadInstructions();
+      if ((fresh?.text ?? null) !== (prev.instructions?.text ?? null) || (fresh?.file ?? null) !== (prev.instructions?.file ?? null)) prev.instructions = fresh;
+    }
+    return prev;
+  }
+
   private async compact(session: SessionState, signal: AbortSignal, id: string, force: boolean): Promise<boolean> {
     if (!this.d.settings.autoCompact && !force) return false;
     const lang = this.d.settings.language;
@@ -973,6 +1038,9 @@ export class AgentEngine {
     session.lastContextTokens = fresh;
     session.usageTotals.input += usage.inputTokens;
     session.usageTotals.output += usage.outputTokens;
+    // (0.4.13) Phần đọc/ghi bộ nhớ đệm prompt — tỉ lệ trúng hiện ở /status và JSON của `-p`.
+    if (usage.cacheReadTokens && usage.cacheReadTokens > 0) session.usageTotals.cacheRead = (session.usageTotals.cacheRead ?? 0) + usage.cacheReadTokens;
+    if (usage.cacheWriteTokens && usage.cacheWriteTokens > 0) session.usageTotals.cacheWrite = (session.usageTotals.cacheWrite ?? 0) + usage.cacheWriteTokens;
     // Sổ cái theo model: tính cho model của PHIÊN lúc gọi (đổi model giữa chừng thì lượt sau cộng vào model mới).
     const key = `${session.provider}/${session.model}`;
     const by = (session.usageByModel ??= {});
@@ -1039,7 +1107,8 @@ export class AgentEngine {
       const ok = !!res && !res.isError;
       const entry: TraceCall = { callId: c.id, name: c.name, risk: risk ?? 'unknown', input: (c.input ?? {}) as Record<string, unknown>, turn, ts: Date.now(), ok, resultHead: (res?.content ?? '').slice(0, 200) };
       trace.calls.push(entry);
-      if (risk === 'write' && !ARTIFACT_TOOLS.has(c.name)) trace.wrote = true;
+      // (0.4.13) Ghi ký ức (`remember`) không phải sửa tệp dự án: không đòi «chạy kiểm chứng» (mỗi lần đòi = thêm một lần gọi model với cả ngữ cảnh).
+      if (risk === 'write' && !ARTIFACT_TOOLS.has(c.name) && !MEMORY_TOOLS.has(c.name)) trace.wrote = true;
       else if (risk === 'exec') trace.execs++;
       // Công cụ tự kiểm sản phẩm (ToolDef.verifies, ví dụ check_docx_nd30) chạy thành công = đã có phép kiểm thật, như chạy lệnh test.
       if (ok && this.d.registry.get(c.name)?.verifies) trace.execs++;

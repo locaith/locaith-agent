@@ -373,6 +373,11 @@ export function buildEngineSettings(
     compactAtTokens: Math.max(0, num(g('agent.compactAtTokens', d.compactAtTokens ?? 0), 0)),
     compactAtUserSet: store.isUserSet('agent.compactAtPercent'),
     adaptiveOutputTokens: g<boolean>('agent.adaptiveOutputTokens', true) !== false,
+    // (0.4.13) Dòng trạng thái «đang làm gì» (pill) do model nhanh tóm tắt: CLI chỉ có MỘT dòng trạng thái, nên tóm tắt thưa hơn bản VS Code (mặc định 700 ký tự / 1,5 giây,
+    // tới 14 lần một câu trả lời ≈ 7–10k token mỗi lượt chạy) — 2.500 ký tự / 6 giây, tối đa 6 lần. Đổi: summarizer.everyChars / everyMs / maxPills.
+    summarizeEveryChars: clamp(num(g('summarizer.everyChars', 2500), 2500), 300, 20000),
+    summarizeEveryMs: clamp(num(g('summarizer.everyMs', 6000), 6000), 1000, 60000),
+    maxPillsPerReply: clamp(num(g('summarizer.maxPills', 6), 6), 0, 30),
     modelStallSeconds: stallSetting(g<unknown>('agent.modelStallSeconds', 'auto')),
     modelCallMaxSeconds: clamp(num(g('agent.modelCallMaxSeconds', 600), 600), 30, 3600),
     ...(o.modelMaxOutputTokens ? { modelMaxOutputTokens: o.modelMaxOutputTokens } : {}),

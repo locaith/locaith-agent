@@ -12,7 +12,7 @@ import type { CompactInfo } from '../../shared/protocol';
 import type { ChatMessage, ContentBlock, LLMProvider } from '../types';
 import { sliceSafe } from '../textSafe';
 import { assembleSummary, extractFacts, narrativePrompt, requestBudgetChars } from './compactSummary';
-import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, KEEP_TAIL_MIN_MESSAGES, KEEP_TAIL_RATIO, TRIM_MIN_FREED_RATIO, type CompactTuning } from './compactTuning';
+import { autoClearTarget, DEFAULT_COMPACT_TUNING, effectiveCompactThreshold, formatTokens, KEEP_TAIL_MIN_MESSAGES, KEEP_TAIL_RATIO, TRIM_MIN_BATCH_OF_THRESHOLD, TRIM_MIN_FREED_RATIO, type CompactTuning } from './compactTuning';
 import { estimateMessagesTokens } from './tokens';
 import { clearOldToolResults } from './toolResultClearing';
 import { t, type Lang } from './strings';
@@ -215,6 +215,19 @@ function serialize(messages: ChatMessage[], budgetChars: number, pinned: Readonl
   return out;
 }
 
+/**
+ * (0.4.13 / 0.7.33) Ngân sách ký tự của bản hội thoại rút gọn đưa cho model viết phần tường thuật («Quyết định & lý do», «Việc còn lại»). Trước đây cố định 90k ký tự
+ * (~25k token): với model 1M, phần bị nén lúc chạm 400k token dài gấp nhiều lần → chỉ còn đoạn đầu + đoạn cuối, quyết định ở GIỮA phiên bị mất khỏi bản tóm tắt.
+ * Các ông lớn (Claude Code, Codex) đưa cả cuộc trò chuyện cho model tóm tắt. Ở đây: cửa sổ ≥ 500k → 240k ký tự (~70k token), ≥ 180k → 150k; cửa sổ nhỏ (model
+ * cục bộ 32k…) → nhỏ lại theo cửa sổ để lần gọi tóm tắt không tự tràn. Nén chỉ xảy ra một lần mỗi vài trăm nghìn token nên phần đọc thêm này rẻ.
+ */
+export function narrativeBudgetChars(contextWindow: number | undefined): number {
+  const w = contextWindow && contextWindow > 0 ? contextWindow : 128_000;
+  if (w >= 500_000) return 240_000;
+  if (w >= 180_000) return 150_000;
+  return Math.max(20_000, Math.min(90_000, Math.floor(w * 0.45 * 3.5)));
+}
+
 export interface SummarizeOptions {
   session: SessionState;
   provider: LLMProvider;
@@ -315,13 +328,15 @@ export async function summarizeHistoryDetailed(o: SummarizeOptions): Promise<Sum
   const pinned = new Set(kept.map((d) => d.id));
   // Dữ kiện cốt lõi dựng TẤT ĐỊNH từ vết — model chỉ viết phần tường thuật.
   const facts = extractFacts(old, o.language, requestBudgetChars(o.contextWindow));
+  const budget = narrativeBudgetChars(o.contextWindow);
   const narrative = await o.provider.complete({
     model: o.model,
     system: narrativePrompt(o.language, o.instructions),
-    prompt: serialize(old, 90_000, pinned),
+    prompt: serialize(old, budget, pinned),
     maxOutputTokens: 3000,
     signal: o.signal,
-    timeoutMs: 60_000,
+    // đầu vào lớn hơn cần thêm thời gian (model nhanh vẫn phải đọc hết)
+    timeoutMs: budget > 90_000 ? 150_000 : 60_000,
     fast: true,
   });
   const text = assembleSummary(facts, narrative, o.language, session.todos.length > 0);
@@ -403,7 +418,11 @@ export async function compactIfNeeded(
   const targetTokens = needCompact ? autoClearTarget({ contextWindow: o.contextWindow, compactAt: o.compactAt, threshold, estimated, before, force: !!o.force }) : undefined;
   // (0.7.26) Đợt lược TỰ ĐỘNG chỉ được áp khi nó giải phóng ≥ TRIM_MIN_FREED_RATIO (15%) ngữ cảnh hiện tại. Không đạt → không lược gì (bộ nhớ đệm còn nguyên);
   // nếu đã chạm ngưỡng nén thì bậc 2 tóm tắt một lần cho gọn. /compact và tràn ngữ cảnh (force) lược mạnh như cũ.
-  const acceptAtMost = o.force ? undefined : Math.floor(estimated * (1 - TRIM_MIN_FREED_RATIO));
+  // (0.4.13 / 0.7.33) Đợt lược SỚM (ngưỡng lược nằm dưới ngưỡng nén — cửa sổ ≤ 400k) còn phải giải phóng ≥ TRIM_MIN_BATCH_OF_THRESHOLD (25%) ngưỡng nén: phần không lược
+  // được (lệnh gọi công cụ, chữ, 8 kết quả gần nhất) chiếm nhiều chỗ nên trước đây cửa sổ 128k/200k cứ ~7–12 lượt lại lược vài chục nghìn token (mô phỏng 600 bước:
+  // 128k 81 → 56 lần, 200k 50 → 34 lần; mỗi lần giải phóng nhiều hơn). Chạm ngưỡng nén (cửa sổ 1M: chỉ lúc này mới lược) thì giữ quy tắc cũ.
+  const minBatch = needCompact ? 0 : Math.floor(threshold * toEst * TRIM_MIN_BATCH_OF_THRESHOLD);
+  const acceptAtMost = o.force ? undefined : Math.floor(Math.min(estimated * (1 - TRIM_MIN_FREED_RATIO), estimated - minBatch));
   const cleared = deferClear ? { cleared: 0, tokensBefore: estimated, tokensAfter: estimated } : clearOldToolResults(session, {
     contextWindow: o.contextWindow,
     clearAtPercent: tuning.clearAtPercent,

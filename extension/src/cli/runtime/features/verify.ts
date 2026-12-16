@@ -67,6 +67,7 @@ function servicesFor(ctx: FeatureContext, st: VerifyState, limiter: Semaphore, w
     limiter,
     writeLock,
     extensions: () => [makeRulesExtension(ctx)],
+    surface: 'cli',
   };
 }
 

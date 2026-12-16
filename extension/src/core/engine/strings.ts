@@ -84,6 +84,7 @@ const vi = {
   continueWorkLabel: 'Chạy tiếp',
   continueWorkPrompt: 'Tiếp tục đúng việc đang dở: làm nốt các việc còn lại theo danh sách, không làm lại phần đã xong, rồi báo kết quả kèm bằng chứng.',
   stallRetry: 'Model không gửi gì trong {sec} giây — đã ngắt lần gọi này và thử lại một lần (không phải bạn bấm Dừng).',
+  networkRetry: 'Kết nối tới model bị ngắt giữa chừng — đang thử lại một lần với cùng nội dung.',
   stallGiveUp: 'Model vẫn không phản hồi sau {sec} giây ở lần thử lại. Đã giữ phần đã viết và dừng lượt — đây là lỗi phía máy chủ/model, không phải lỗi của bạn.',
   stopReasonMaxTurns: 'Đã dừng vì hết số vòng cho phép ({n}).',
   stopReasonStall: 'Đã dừng vì model không phản hồi.',
@@ -193,6 +194,7 @@ const vi = {
   // ── (lane:sessions-ux) ──
   sxCtxTitle: 'Ngữ cảnh của cuộc trò chuyện',
   sxCtxUsed: 'Đang dùng {used} / {limit} token ({pct}) — số hãng báo ở lần gọi gần nhất.',
+  sxCtxCompactAt: 'Tự nén khi chạm {at} token (còn {left}) — một lần nén giải phóng phần lớn ngữ cảnh rồi làm tiếp; thanh «ngữ cảnh %» ở chân màn hình tính theo mốc này.',
   sxCtxUnknown: 'Chưa có số đo ngữ cảnh (chưa gọi model lần nào trong cuộc này).',
   sxCtxPart: 'Phần',
   sxCtxTokens: 'Token',
@@ -322,6 +324,7 @@ const en: typeof vi = {
   continueWorkLabel: 'Continue',
   continueWorkPrompt: 'Continue the unfinished work: complete the remaining tasks in the list, do not redo what is already done, then report the result with evidence.',
   stallRetry: 'The model sent nothing for {sec} s — this call was cancelled and is being retried once (you did not press Stop).',
+  networkRetry: 'The connection to the model dropped mid-answer — retrying once with the same request.',
   stallGiveUp: 'The model still did not respond after {sec} s on the retry. Kept what was written and ended the turn — this is a server/model problem, not something you did.',
   stopReasonMaxTurns: 'Stopped: the loop budget ({n} turns) is exhausted.',
   stopReasonStall: 'Stopped: the model did not respond.',
@@ -429,6 +432,7 @@ const en: typeof vi = {
   // ── (lane:sessions-ux) ──
   sxCtxTitle: 'Conversation context',
   sxCtxUsed: 'Using {used} / {limit} tokens ({pct}) — as reported by the provider on the last call.',
+  sxCtxCompactAt: 'Auto-compacts at {at} tokens ({left} to go) — one compaction frees most of the context, then work continues; the “context %” in the footer is measured against this point.',
   sxCtxUnknown: 'No context measurement yet (the model has not been called in this conversation).',
   sxCtxPart: 'Part',
   sxCtxTokens: 'Tokens',

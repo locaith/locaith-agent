@@ -29,6 +29,8 @@ export const HIDE_CURSOR = `${CSI}?25l`;
 export const SHOW_CURSOR = `${CSI}?25h`;
 const EL = `${CSI}K`;
 const ED0 = `${CSI}J`;
+/** (0.4.13) Chờ chừng này sau sự kiện đổi cỡ cuối cùng rồi mới vẽ lại (kéo cửa sổ phát sự kiện mỗi ~16–50 ms). */
+const RESIZE_SETTLE_MS = 75;
 
 export interface ScreenOptions {
   sync?: boolean;
@@ -44,6 +46,8 @@ export class Screen {
   private prevCols = 0;
   private forceFull = true;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** (0.4.13) Đang chờ cỡ cửa sổ ổn định (xem handleResize). */
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private lastFrame = 0;
   private closed = false;
   private suspended = false;
@@ -102,9 +106,9 @@ export class Screen {
     return this.live;
   }
 
-  /** Yêu cầu vẽ (gộp nhiều lần gọi). */
+  /** Yêu cầu vẽ (gộp nhiều lần gọi). Đang đổi cỡ cửa sổ → không vẽ; vẽ một lần khi cỡ đã ổn định (applyResize). */
   schedule(): void {
-    if (this.closed || this.timer) return;
+    if (this.closed || this.timer || this.resizeTimer) return;
     const wait = Math.max(0, this.lastFrame + this.minFrameMs - Date.now());
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -112,8 +116,13 @@ export class Screen {
     }, wait);
   }
 
-  /** Vẽ NGAY. */
+  /** Vẽ NGAY (đang chờ cỡ cửa sổ ổn định thì áp cỡ hiện tại luôn). */
   flush(): void {
+    if (this.resizeTimer) {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+      this.applyResize();
+    }
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -190,12 +199,27 @@ export class Screen {
     return n;
   }
 
+  /**
+   * (0.4.13) Kéo đổi cỡ cửa sổ phát hàng chục sự kiện 'resize' liên tiếp; trước đây mỗi sự kiện (và mỗi khung của câu trả lời đang chảy) vẽ ngay ở một cỡ dở dang
+   * → khung ô nhập, dòng xoay và dòng trả lời bị lặp lại trong scrollback. Giờ: chờ cỡ ổn định ~RESIZE_SETTLE_MS rồi vẽ lại MỘT lần ở cỡ cuối (trong lúc chờ không vẽ;
+   * `flush()` gọi tay vẫn áp ngay).
+   */
   private handleResize(): void {
     if (this.closed) return;
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      this.resizeTimer = null;
+      this.applyResize();
+    }, RESIZE_SETTLE_MS);
+  }
+
+  private applyResize(): void {
+    if (this.closed) return;
     const cols = this.cols;
-    if (cols !== this.prevCols && this.prevRows > 0) {
-      // terminal ngắt dòng lại nội dung vùng sống theo chiều rộng mới (khi hẹp đi); ước lượng số hàng thật rồi vẽ lại hoàn toàn
-      this.prevRows = Math.min(Screen.rowsOccupied(this.prevLive, cols), this.rows);
+    if (this.prevRows > 0) {
+      // terminal ngắt dòng lại nội dung vùng sống theo chiều rộng mới (khi hẹp đi); ước lượng số hàng thật rồi vẽ lại hoàn toàn.
+      // Chỉ đổi chiều cao: vẫn kẹp theo số hàng mới (lên quá đầu màn hình là xoá nhầm scrollback).
+      this.prevRows = Math.min(cols !== this.prevCols ? Screen.rowsOccupied(this.prevLive, cols) : this.prevRows, this.rows);
     }
     this.forceFull = true;
     this.prevCols = cols;

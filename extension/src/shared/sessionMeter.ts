@@ -128,6 +128,10 @@ export function contextReport(o: {
   lines.push(`**${t(lang, 'sxCtxTitle')}**`);
   if (o.ctx && ratio !== null) lines.push(t(lang, 'sxCtxUsed', { used: fmt(o.ctx.usedTokens, lang), limit: fmt(o.ctx.limitTokens, lang), pct: `${Math.round(ratio * 100)}%` }));
   else lines.push(t(lang, 'sxCtxUnknown'));
+  // (0.4.13) Ngưỡng tự nén thật (model 1M: 400k, không phải 80% cửa sổ) và còn bao xa — người dùng thấy «40%» rồi bị nén thì tưởng nén quá sớm.
+  if (o.ctx?.compactAtTokens && o.ctx.compactAtTokens > 0) {
+    lines.push(t(lang, 'sxCtxCompactAt', { at: fmt(o.ctx.compactAtTokens, lang), left: fmt(Math.max(0, o.ctx.compactAtTokens - o.ctx.usedTokens), lang) }));
+  }
   lines.push('');
   lines.push(`| ${t(lang, 'sxCtxPart')} | ${t(lang, 'sxCtxTokens')} | % |`);
   lines.push('|---|---:|---:|');
@@ -146,7 +150,8 @@ export function contextReport(o: {
   const notes: string[] = [t(lang, 'sxCtxEstimate')];
   if (!o.stats) notes.push(t(lang, 'sxCtxSendFirst'));
   if (o.meter.compactions > 0) notes.push(t(lang, 'sxCtxCompacted', { n: o.meter.compactions, cleared: o.meter.clearedResults }));
-  if (ratio !== null && ratio > 0.6) notes.push(t(lang, 'sxCtxCompactHint'));
+  const nearCompact = o.ctx?.compactAtTokens && o.ctx.compactAtTokens > 0 ? o.ctx.usedTokens / o.ctx.compactAtTokens > 0.75 : ratio !== null && ratio > 0.6;
+  if (nearCompact) notes.push(t(lang, 'sxCtxCompactHint'));
   lines.push(notes.join(' '));
   return lines.join('\n');
 }

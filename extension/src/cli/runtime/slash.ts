@@ -69,7 +69,15 @@ export function registerBuiltinSlash(rt: Runtime): void {
     const s = rt.session;
     const limit = rt.providers.contextWindow(s.provider, s.model);
     const used = rt.status().context.tokens;
-    return { usedTokens: used, limitTokens: limit, percent: limit > 0 ? Math.round((used / limit) * 100) : 0, clearedResults: s.contextStats?.clearedResults ?? 0, compactions: s.contextStats?.compactions ?? 0 };
+    const compactAt = rt.compactThreshold(limit);
+    return {
+      usedTokens: used,
+      limitTokens: limit,
+      percent: limit > 0 ? Math.round((used / limit) * 100) : 0,
+      clearedResults: s.contextStats?.clearedResults ?? 0,
+      compactions: s.contextStats?.compactions ?? 0,
+      ...(compactAt ? { compactAtTokens: compactAt } : {}),
+    };
   };
   reg('context', 'context', (ctx) => {
     const s = rt.session;
@@ -99,10 +107,14 @@ export function registerBuiltinSlash(rt: Runtime): void {
       };
       if (arg) return apply(arg);
       const groups = await rt.providers.listModels();
+      // (0.4.13) Không hỏi được hãng (khoá bị từ chối, mất mạng): nói rõ ngay trên tiêu đề nhóm — danh sách đang hiện là bản đã lưu / dựng sẵn, có thể cũ.
+      const groupTitle = (g: (typeof groups)[number]): string =>
+        g.errorKind === 'auth' ? tr('modelGroupAuth', { label: g.label }) : g.errorKind === 'network' ? tr('modelGroupNet', { label: g.label }) : g.errorKind ? tr('modelGroupOther', { label: g.label }) : g.label;
+      const rejected = groups.filter((g) => g.errorKind === 'auth').map((g) => g.label);
       if (!rt.interactive) {
         const lines = [tr('modelCurrent', { model: `${s.provider}:${s.model}` }), ''];
         for (const g of groups) {
-          lines.push(`**${g.label}** (\`${g.providerId}\`)`);
+          lines.push(`**${groupTitle(g)}** (\`${g.providerId}\`)`);
           for (const m of g.models.slice(0, 40)) lines.push(`- \`${g.providerId}:${m.id}\`${m.label && m.label !== m.id ? ` — ${m.label}` : ''}`);
           lines.push('');
         }
@@ -116,13 +128,20 @@ export function registerBuiltinSlash(rt: Runtime): void {
             id: `${g.providerId}:${m.id}`,
             label: m.label && m.label !== m.id ? m.label : m.id,
             detail: `${m.id} · ${win >= 1_000_000 ? `${+(win / 1_000_000).toFixed(1)}M` : `${Math.round(win / 1000)}k`} ctx`,
-            group: g.label,
+            group: groupTitle(g),
             current: g.providerId === s.provider && m.id === s.model,
           });
         }
       }
       if (!items.some((i) => i.current)) items.unshift({ id: `${s.provider}:${s.model}`, label: s.model, detail: s.provider, current: true });
-      const ans = await ctx.ask({ kind: 'pick', title: tr('modelPickTitle'), items, searchable: true, allowCancel: true });
+      const ans = await ctx.ask({
+        kind: 'pick',
+        title: tr('modelPickTitle'),
+        items,
+        searchable: true,
+        allowCancel: true,
+        ...(rejected.length ? { hint: tr('modelPickHintAuth', { names: rejected.join(', ') }) } : {}),
+      });
       if (typeof ans === 'string') await apply(ans);
     },
     { argHint: '[id]' },
@@ -267,6 +286,10 @@ export function registerBuiltinSlash(rt: Runtime): void {
       `- ${tr('stMode')}: ${tr(`mode_${st.mode}`)}`,
       `- ${tr('stContext')}: ${fmtN(st.context.tokens, rt.lang)} / ${fmtN(st.context.window, rt.lang)} (${st.context.percent}%)`,
       `- ${tr('stUsage')}: ${fmtN(st.usage.input, rt.lang)} ↑ · ${fmtN(st.usage.output, rt.lang)} ↓${st.costUsd !== undefined ? ` · ~$${st.costUsd.toFixed(st.costUsd < 1 ? 3 : 2)}` : ''}`,
+      // (0.4.13) Tỉ lệ đầu vào đọc lại từ bộ nhớ đệm prompt (rẻ hơn nhiều lần) — thấy ngay phiên có tiết kiệm token không.
+      ...(st.usage.cacheRead && st.usage.input > 0
+        ? [`- ${tr('stCache', { pct: Math.min(100, Math.round((st.usage.cacheRead / st.usage.input) * 100)), read: fmtN(st.usage.cacheRead, rt.lang), write: fmtN(st.usage.cacheWrite ?? 0, rt.lang) })}`]
+        : []),
       `- ${tr('stAccount')}: ${st.account ? (st.account.loggedIn ? `${st.account.email ?? tr('stLoggedIn')}${st.account.plan ? ` · ${st.account.plan}` : ''}` : tr('stNotLoggedIn')) : '—'}`,
       `- ${tr('stTrust')}: ${rt.isTrusted ? tr('stTrusted') : tr('stUntrusted')}`,
     ];

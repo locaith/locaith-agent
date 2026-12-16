@@ -278,7 +278,11 @@ export interface SessionState {
   outputStyle?: { name: string; prompt: string };
   /** Kích thước ngữ cảnh thực của lần gọi gần nhất (token). */
   lastContextTokens: number;
-  usageTotals: { input: number; output: number };
+  /**
+   * Tổng token của phiên. `input` gồm cả phần đọc/ghi bộ nhớ đệm prompt. (0.4.13) `cacheRead` / `cacheWrite`: phần đầu vào hãng báo là ĐỌC LẠI từ bộ nhớ đệm
+   * (rẻ ~10 lần, cổng Locaith/DeepSeek ~50 lần) / GHI vào bộ nhớ đệm — để người dùng thấy tỉ lệ trúng (`/status`, `-p --output-format json`). Phiên cũ không có.
+   */
+  usageTotals: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
   /**
    * (0.7.25) Token đã dùng, TÁCH THEO TỪNG MODEL của phiên — khoá `"<provider>/<model>"`. `usageTotals` cộng dồn mọi model nên không tách được;
    * dải mức dùng trong ô nhập cần số của ĐÚNG model đang chọn khi người dùng đổi qua lại giữa Locaith, Claude, GPT, Gemini.

@@ -234,6 +234,8 @@ export interface ContextInfo {
   clearedResults?: number;
   /** Số lần tóm tắt toàn bộ trong phiên. */
   compactions?: number;
+  /** (0.4.13) Ngưỡng TỰ NÉN hiệu dụng (token) — với model 1M thường là 400k chứ không phải 80% cửa sổ. Vắng = tự nén đang tắt / không biết. */
+  compactAtTokens?: number;
 }
 
 /**

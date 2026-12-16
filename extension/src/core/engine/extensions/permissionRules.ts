@@ -80,7 +80,9 @@ export function permissionRulesExtension(opts: PermissionRulesOptions): RunExten
             subject = { kind: 'path', rel: r.rel, abs: r.abs.replace(/\\/g, '/'), inWorkspace: r.inWorkspace };
             info = { rel: r.rel, inWorkspace: r.inWorkspace };
           } else subject = raw;
-          const hit = rules.length ? evaluateRules(rules, def.name, subject, { caseInsensitivePaths: ctx.host.platform.os === 'windows' }) : null;
+          const hit = rules.length
+            ? evaluateRules(rules, def.name, subject, { caseInsensitivePaths: ctx.host.platform.os === 'windows', ...(ctx.host.homeDir ? { homeDir: ctx.host.homeDir.replace(/\\/g, '/') } : {}) })
+            : null;
           const suggest = suggestRules(def.name, input, info);
           return { ...(hit ? { hit } : {}), ...(suggest.length ? { suggest } : {}) };
         },

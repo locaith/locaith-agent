@@ -179,7 +179,7 @@ export const rememberTool: ToolDef<RememberInput> = {
   name: 'remember',
   description:
     'Save one durable fact the user wants remembered across conversations (a preference, a convention, a decision, where to find something). ' +
-    'The memory file is read automatically at the start of every turn, so what you write here survives compaction and new sessions. ' +
+    'The memory file is loaded into your instructions when a session starts and again after each compaction, so what you write here survives compaction and new sessions (you already know what you just saved — no need to re-read it). ' +
     'Use it when the user says "remember this" / "nhớ giúp" / "đừng quên", and when they correct you in a way that should not be forgotten. ' +
     'One idea per call, self-contained, with the absolute date. Never store secrets, credentials or other people\'s personal data.',
   inputSchema: {

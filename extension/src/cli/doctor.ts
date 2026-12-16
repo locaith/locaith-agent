@@ -145,12 +145,18 @@ export async function runChecks(o: DoctorOptions): Promise<Check[]> {
       .map((r) => r.id);
     const problems = prov.problems();
     if (usable.length || problems.length) {
-      const shown = problems.slice(0, 3).join('; ') + (problems.length > 3 ? t(` (+${problems.length - 3} điểm nữa — \`locaith provider list\`)`, ` (+${problems.length - 3} more — \`locaith provider list\`)`) : '');
-      add(
-        t('Nhà cung cấp khác', 'Other providers'),
-        problems.length ? 'warn' : 'ok',
-        problems.length ? `${shown}${usable.length ? ` · ${t('dùng được', 'usable')}: ${usable.join(', ')}` : ''}` : `${t('dùng được', 'usable')}: ${usable.join(', ')}`,
-      );
+      // (0.4.13) Có khoá chưa chắc dùng được: hỏi thật từng hãng (GET danh sách model — miễn phí), song song, hạn giờ ngắn. Trước đây khoá đã bị thu hồi
+      // vẫn được báo «dùng được», còn /model lặng lẽ hiện danh sách dựng sẵn cũ.
+      const tests = await Promise.all(usable.map(async (id) => ({ id, r: await prov.test(id, 6000) })));
+      const okIds = tests.filter((x) => x.r.ok).map((x) => x.id);
+      const rejected = tests.filter((x) => !x.r.ok && x.r.reason === 'auth').map((x) => x.id);
+      const unreachable = tests.filter((x) => !x.r.ok && x.r.reason !== 'auth').map((x) => x.id);
+      const parts: string[] = [];
+      if (problems.length) parts.push(problems.slice(0, 3).join('; ') + (problems.length > 3 ? t(` (+${problems.length - 3} điểm nữa — \`locaith provider list\`)`, ` (+${problems.length - 3} more — \`locaith provider list\`)`) : ''));
+      if (okIds.length) parts.push(`${t('dùng được', 'usable')}: ${okIds.join(', ')}`);
+      if (rejected.length) parts.push(t(`khoá bị hãng từ chối (sai hoặc đã thu hồi): ${rejected.join(', ')} — thay khoá: \`locaith provider key <id>\``, `key rejected by the vendor (wrong or revoked): ${rejected.join(', ')} — replace it: \`locaith provider key <id>\``));
+      if (unreachable.length) parts.push(t(`chưa hỏi được: ${unreachable.join(', ')}`, `could not check: ${unreachable.join(', ')}`));
+      add(t('Nhà cung cấp khác', 'Other providers'), problems.length || rejected.length || unreachable.length ? 'warn' : 'ok', parts.join(' · '));
     }
   } catch {
     /* cấu hình nhà cung cấp lỗi nặng: các chỗ khác (provider list) sẽ báo, doctor không được sập vì chuyện này */

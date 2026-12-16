@@ -353,6 +353,8 @@ export interface ModelListResult {
   /** live = vừa hỏi hãng; cache = còn trong bộ nhớ đệm; fallback = danh sách dự phòng. */
   source: 'live' | 'cache' | 'fallback';
   error?: string;
+  /** (0.4.13) Vì sao không hỏi được hãng: khoá bị từ chối · không tới được máy chủ · khác. */
+  errorKind?: 'auth' | 'network' | 'other';
   fetchedAt?: number;
 }
 

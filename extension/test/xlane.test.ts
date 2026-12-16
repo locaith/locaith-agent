@@ -161,7 +161,8 @@ describe('xlane: luật quyền × agent kiểm tra độc lập', () => {
       extensions: () => verifierSubExtensions({ deps: { config } } as never),
     };
     let registry: ReturnType<typeof createToolRegistry> | undefined;
-    const ext = createVerifierExtension({ settings: () => ({ mode: 'auto', maxRounds: 1 }), registry: () => registry!, run: runnerFromServices(svc as never) });
+    // 'always': test này kiểm LUẬT QUYỀN của reviewer, không phải điều kiện tự kích hoạt (0.4.13: một chỗ sửa nhanh không tự gọi agent kiểm tra)
+    const ext = createVerifierExtension({ settings: () => ({ mode: 'always', maxRounds: 1 }), registry: () => registry!, run: runnerFromServices(svc as never) });
     const h = makeHarness([], { provider, files: { 'secret.txt': 'BI-MAT' }, engineDeps: { extensions: [ext] } });
     registry = createToolRegistry({ skills: h.skills, host: h.host });
     await h.run('ghi out.txt');

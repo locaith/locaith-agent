@@ -31,6 +31,8 @@ const IMAGE_TYPES: Record<string, string> = {
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_READ_LINES = 2000;
+/** (0.4.13) Ký tự tối đa một lần read_file trả về (dưới trần 40k của bộ điều phối, để không bao giờ bị lược mất khúc giữa). */
+const READ_CHAR_BUDGET = 32_000;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dùng chung
@@ -195,10 +197,26 @@ export const readFileTool: ToolDef<ReadInput> = {
     const limit = input.limit ?? DEFAULT_READ_LINES;
     if (total === 0) return { content: `${r.rel}: tệp rỗng.`, summary: '0 dòng' };
     if (start > total) return { content: `"${r.rel}" chỉ có ${total} dòng; offset ${start} vượt quá.`, isError: true };
-    const slice = lines.slice(start - 1, start - 1 + limit).map((l) => (l.length > 2000 ? l.slice(0, 2000) + ' …[đã cắt]' : l));
+    const wanted = lines.slice(start - 1, start - 1 + limit).map((l) => (l.length > 2000 ? l.slice(0, 2000) + ' …[đã cắt]' : l));
+    // (0.4.13) Cắt theo NGÂN SÁCH KÝ TỰ ở ranh giới dòng: trước đây 2.000 dòng × tới 2.000 ký tự vượt trần 40k của bộ điều phối, bị lược mất KHÚC GIỮA mà
+    // gợi ý «Còn N dòng… offset=» chỉ nói về phần cuối — model tưởng đã đọc đủ. Giờ dừng ở dòng cuối vừa ngân sách và chỉ đúng offset để đọc tiếp.
+    let used = 0;
+    let n = 0;
+    for (const l of wanted) {
+      const cost = l.length + 8; // số dòng + tab + xuống dòng
+      if (n > 0 && used + cost > READ_CHAR_BUDGET) break;
+      used += cost;
+      n++;
+    }
+    const slice = wanted.slice(0, n);
+    const byChars = n < wanted.length;
     const end = start + slice.length - 1;
     let out = `${r.rel} (${total} dòng${start > 1 || end < total ? `, hiển thị ${start}–${end}` : ''})\n${numberLines(slice, start)}`;
-    if (end < total) out += `\n\n[Còn ${total - end} dòng. Gọi lại với offset=${end + 1} để đọc tiếp.]`;
+    if (end < total) {
+      out += byChars
+        ? `\n\n[Đã hiện ${slice.length} dòng (mỗi lần đọc tối đa ~${Math.round(READ_CHAR_BUDGET / 1000)}k ký tự). Còn ${total - end} dòng. Gọi lại với offset=${end + 1} để đọc tiếp, hoặc dùng grep để tìm đúng chỗ cần.]`
+        : `\n\n[Còn ${total - end} dòng. Gọi lại với offset=${end + 1} để đọc tiếp.]`;
+    }
     return { content: out, summary: `${total} dòng`, display: out.slice(0, 2500) };
   },
 };

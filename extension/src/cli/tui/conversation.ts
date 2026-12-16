@@ -35,6 +35,8 @@ export class Conversation {
   private stream: MarkdownStream | null = null;
   private streamIdx = -1;
   private streamFed = 0;
+  /** (0.4.13) Chữ đã đưa vào luồng markdown của khối hiện tại (phát hiện harness lùi câu bị cắt). */
+  private streamText = '';
   private pendingGroup: ToolBlock[] = [];
   private lastKind: Kind | null = null;
   private usageOut = 0;
@@ -76,6 +78,7 @@ export class Conversation {
     this.stream = null;
     this.streamIdx = -1;
     this.streamFed = 0;
+    this.streamText = '';
     this.pendingGroup = [];
     this.lastKind = null;
     this.usageOut = 0;
@@ -195,12 +198,24 @@ export class Conversation {
             this.stream = new MarkdownStream({ width: this.o.width(), theme: this.th, firstPrefix: this.th.brand(this.th.g.bullet) + ' ', prefix: '  ' });
             this.streamIdx = i;
             this.streamFed = 0;
+            this.streamText = '';
             if (this.lastKind !== null) this.o.print(['']);
           }
-          if (b.text.length < this.streamFed) this.streamFed = b.text.length; // harness lùi câu bị cắt: không thể gỡ phần đã in
+          // (0.4.13) Harness lùi câu bị cắt (trimTail) rồi nối tiếp trong CÙNG sự kiện: chữ mới không còn nối dài chữ đã đưa vào. Trước đây chỉ kẹp độ dài
+          // → phần bị lùi vẫn trên màn hình và phần mới bị dán dính («…giữa chừngCâu hai…»). Giờ: lùi phần chưa in; đã in rồi thì xuống dòng rồi viết tiếp.
+          const pre: string[] = [];
+          if (!b.text.startsWith(this.streamText)) {
+            const fed = this.streamText;
+            let cp = 0;
+            const max = Math.min(fed.length, b.text.length);
+            while (cp < max && fed.charCodeAt(cp) === b.text.charCodeAt(cp)) cp++;
+            if (!this.stream.rewind(fed.length - cp)) pre.push(...this.stream.push('\n'));
+            this.streamFed = cp;
+          }
           const delta = b.text.slice(this.streamFed);
           this.streamFed = b.text.length;
-          const out = delta ? this.stream.push(delta) : [];
+          this.streamText = b.text;
+          const out = [...pre, ...(delta ? this.stream.push(delta) : [])];
           if (!last) out.push(...this.stream.finish());
           if (out.length) {
             this.lastKind = 'text';

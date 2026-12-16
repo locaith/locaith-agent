@@ -7,6 +7,7 @@
  * Cấu hình do người viết tay nên đọc KHOAN DUNG nhưng không bao giờ ném lỗi: mục sai bị bỏ kèm cảnh báo, phần còn lại vẫn dùng được.
  */
 
+import { CLAUDE_TO_LOCAITH_TOOL } from '../../shared/toolNames';
 import type { Lang } from '../engine/strings';
 import { bi } from './lang';
 import {
@@ -25,23 +26,8 @@ import {
 // Ánh xạ tên công cụ Claude Code ↔ Locaith
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Tên công cụ của Claude Code → tên công cụ của Locaith. Dùng cho `matcher` và cho stdin của hook đọc từ `.claude/settings.json`. */
-export const CLAUDE_TO_LOCAITH_TOOL: Readonly<Record<string, string>> = {
-  Bash: 'run_command',
-  Edit: 'edit_file',
-  MultiEdit: 'edit_file',
-  Write: 'write_file',
-  Read: 'read_file',
-  Glob: 'glob',
-  Grep: 'grep',
-  LS: 'list_dir',
-  WebFetch: 'fetch_url',
-  WebSearch: 'web_search',
-  TodoWrite: 'todo_write',
-  Task: 'agent',
-  ExitPlanMode: 'exit_plan_mode',
-  Skill: 'load_skill',
-};
+/** Tên công cụ của Claude Code → tên công cụ của Locaith. Dùng cho `matcher` và cho stdin của hook đọc từ `.claude/settings.json` (bảng chung với luật quyền: shared/toolNames.ts). */
+export { CLAUDE_TO_LOCAITH_TOOL };
 
 /** Tên Claude Code đại diện cho mỗi công cụ Locaith (tên đầu tiên trong bảng trên). */
 const LOCAITH_TO_CLAUDE: Record<string, string[]> = (() => {

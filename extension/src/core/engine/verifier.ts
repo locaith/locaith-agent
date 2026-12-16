@@ -53,6 +53,8 @@ const ITEM_CAP = 400;
 const THINKING_RANK: Record<ThinkingLevel, number> = { off: 0, low: 1, medium: 2, high: 3, max: 4, swarm: 5 };
 /** Công cụ tạo artifact (tài liệu) — không phải thay đổi mã nguồn cần kiểm chứng. */
 const ARTIFACT_TOOLS = new Set(['create_artifact', 'update_artifact', 'list_artifact_types']);
+/** Ghi ký ức không phải sửa tệp dự án: không đáng gọi agent kiểm tra. */
+const MEMORY_TOOLS = new Set(['remember']);
 /** Công cụ chỉ đọc mà agent kiểm tra được dùng (nếu kho chính có). */
 const VERIFIER_READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'get_diagnostics', 'scratchpad'];
 
@@ -578,8 +580,16 @@ export function shouldVerify(i: TriggerInput): boolean {
   if (i.sessionMode === 'plan') return false;
   if (i.mode === 'always' || i.force) return true;
   if (THINKING_RANK[i.thinkingLevel] < THINKING_RANK.medium) return false;
-  const wrote = i.trace.calls.some((c) => c.ok && ((c.risk === 'write' && !ARTIFACT_TOOLS.has(c.name)) || DELEGATING_TOOLS.has(c.name)));
-  if (wrote) return true;
+  if (i.trace.calls.some((c) => c.ok && DELEGATING_TOOLS.has(c.name))) return true;
+  // (0.4.13 / 0.7.33) Agent kiểm tra tốn ~20k+ token mỗi lần (agent con trên model chính, suy luận cao): chỉ tự chạy khi việc ĐÁNG kiểm — sửa ≥ 2 tệp, hoặc sửa tệp
+  // trong một lượt chạy dài (≥ 4 vòng). Một chỗ sửa nhỏ, nhanh (đọc → sửa → trả lời) và ghi ký ức (`remember`) không kích hoạt; /verify vẫn kiểm được bất cứ lúc nào.
+  const files = new Set<string>();
+  for (const c of i.trace.calls) {
+    if (!c.ok || c.risk !== 'write' || ARTIFACT_TOOLS.has(c.name) || MEMORY_TOOLS.has(c.name)) continue;
+    const p = typeof c.input?.path === 'string' && c.input.path ? c.input.path : typeof c.input?.file === 'string' && c.input.file ? c.input.file : `${c.name}#${c.callId}`;
+    files.add(p.replace(/\\/g, '/'));
+  }
+  if (files.size >= 2 || (files.size >= 1 && i.trace.turns >= 4)) return true;
   return i.trace.execs >= 3 && i.trace.turns >= 4;
 }
 

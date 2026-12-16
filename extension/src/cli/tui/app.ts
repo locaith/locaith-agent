@@ -165,7 +165,14 @@ export class TuiApp {
       ...(o.ctrlH ? { ctrlH: o.ctrlH } : {}),
       ...(o.escTimeoutMs ? { escTimeoutMs: o.escTimeoutMs } : {}),
       onSignal: (sig) => this.onSignal(sig),
-      onCrash: () => undefined,
+      // (0.4.13) Sắp thoát vì lỗi không bắt được: cố ghi phiên (terminal.ts chờ tối đa ~1,5 giây).
+      onCrash: () => this.rt.saveNow?.().catch(() => undefined),
+      // (0.4.13) Promise bị từ chối không ai bắt: báo một dòng lỗi và chạy tiếp — không thoát giữa chừng.
+      onRejection: (err) => {
+        this.safePrintError(err);
+        this.screen.schedule();
+      },
+      onWarning: () => undefined,
     });
     if (o.initialInput) this.editor.setText(o.initialInput);
   }

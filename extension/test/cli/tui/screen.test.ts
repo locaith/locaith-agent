@@ -101,6 +101,33 @@ describe('Screen — vùng sống', () => {
     expect(vt.all()).toEqual(['lịch sử', '─'.repeat(49), '> hello', 'footer']);
   });
 
+  it('(0.4.13) kéo đổi cỡ liên tục trong lúc câu trả lời đang chảy: chỉ vẽ lại MỘT lần khi cỡ đã ổn định — không lặp khung, không rác', async () => {
+    const { vt, scr } = mk(60, 12);
+    const build = (w: number, n: number): string[] => [`dòng đang chảy ${n}`, '╭' + '─'.repeat(w - 3) + '╮', '│ > hello', '╰' + '─'.repeat(w - 3) + '╯', 'footer'];
+    let n = 0;
+    scr.onResize = () => scr.setLive(build(vt.columns, n));
+    scr.setLive(build(60, n));
+    scr.print(['lịch sử']);
+    scr.flush();
+    await vt.settle();
+    const emit = (vt as unknown as { ev: { emit(e: string): void } }).ev;
+    for (const w of [58, 54, 50, 46, 42, 38, 34, 30, 33, 36]) {
+      vt.columns = w;
+      vt.term.resize(w, 12);
+      emit.emit('resize');
+      scr.setLive(build(vt.columns, ++n)); // khung của câu trả lời đang chảy
+      await new Promise<void>((r) => setTimeout(r, 12));
+    }
+    await new Promise<void>((r) => setTimeout(r, 150));
+    await vt.settle();
+    const all = vt.all();
+    expect(all.filter((l) => l.startsWith('╭')).length).toBe(1);
+    expect(all.filter((l) => l.startsWith('│ > hello')).length).toBe(1);
+    expect(all.filter((l) => l.startsWith('dòng đang chảy')).length).toBe(1);
+    expect(all[all.length - 1]).toBe('footer');
+    expect(all[0]).toBe('lịch sử');
+  });
+
   it('close() xoá vùng sống và đặt con trỏ ở dòng trống bên dưới nội dung đã in', async () => {
     const { vt, scr } = mk();
     scr.print(['xong']);

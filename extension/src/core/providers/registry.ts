@@ -12,6 +12,7 @@ import type { GatewayAuth } from './gatewayAuth';
 import { OpenAIChatProvider } from './openaiChat';
 import { OpenAIResponsesProvider } from './openaiResponses';
 import { ACCOUNT_PRESETS, BUILTIN_PRESETS, type ProviderPreset } from './presets';
+import { mergeRemoteModels, type RemoteCatalog } from './remoteCatalog';
 
 export interface CustomProviderConfig {
   /** a-z, 0-9 và dấu gạch ngang. */
@@ -150,6 +151,27 @@ export class ProviderRegistry {
     return undefined;
   }
 
+  /** (0.4.13) Danh mục từ xa đang áp (giữ lại qua `reconfigure`). */
+  private remote?: RemoteCatalog;
+
+  /** Danh sách dự phòng của một mục dựng sẵn = dựng sẵn trong mã + danh mục từ xa (nếu có). */
+  private presetFallback(preset: ProviderPreset): ModelInfo[] {
+    return mergeRemoteModels(preset.fallbackModels, this.remote?.providers[preset.id as keyof RemoteCatalog['providers']]);
+  }
+
+  /**
+   * (0.4.13) Áp danh mục model từ xa (remoteCatalog.ts) cho các nhà cung cấp dựng sẵn: model mới có nhãn và cửa sổ ngữ cảnh đúng mà không cần bản phát hành mới.
+   * Danh sách thật đã đệm của hãng được giữ (chỉ đổi phần bổ sung thông số). `null` = bỏ danh mục từ xa, về danh sách dựng sẵn.
+   */
+  applyRemoteCatalog(cat: RemoteCatalog | null): void {
+    this.remote = cat ?? undefined;
+    for (const [id, s] of this.slots) {
+      if (!s.preset) continue;
+      s.fallback = this.presetFallback(s.preset);
+      this.catalog.setFallback(id, s.fallback);
+    }
+  }
+
   private build(): void {
     // Nhà cung cấp dùng tài khoản Locaith đứng đầu danh sách (chỉ khi nơi chạy cấp được token); rồi tới các hãng dùng khoá API.
     const presets = [...(this.opts.account ? ACCOUNT_PRESETS : []), ...BUILTIN_PRESETS];
@@ -164,7 +186,7 @@ export class ProviderRegistry {
         requiresKey: preset.requiresKey,
         envKeys: preset.envKeys,
         keyUrl: preset.keyUrl,
-        fallback: preset.fallbackModels,
+        fallback: this.presetFallback(preset),
         preset,
         account: preset.credential === 'account',
       });

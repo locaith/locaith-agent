@@ -10,12 +10,19 @@
  *   fetch_url(domain:github.com)   tên miền đúng; `domain:*.github.com` cho tên miền con
  *   mcp__github__*                 tên công cụ cũng nhận `*`
  *
+ * Tên công cụ kiểu Claude Code cũng được hiểu (0.4.13): `Bash(npm test:*)` = `run_command(npm test:*)`, `Read(.env*)` = `read_file(.env*)`, `Edit`/`MultiEdit` = `edit_file`,
+ * `Write` = `write_file`, `LS` = `list_dir`, `WebFetch` = `fetch_url`… (bảng ở shared/toolNames.ts). Luật được lưu và hiện bằng tên nội bộ.
+ * Đường dẫn kiểu Claude Code: `//đường/tuyệt/đối/**` (gốc hệ thống tệp, kể cả `//E:/…` trên Windows), `~/…` (thư mục người dùng),
+ * `/src/**` (tính từ gốc dự án — vẫn khớp cả đường dẫn tuyệt đối `/src/**` cho deny/ask như trước).
+ *
  * Ưu tiên: deny > ask > allow. Luật được xét TRƯỚC logic chế độ quyền (xem core/engine/permissions.ts).
  *
  * An toàn khi khớp lệnh: lệnh ghép (`a && b`, `a; b`, `a | b`, `a & b`, xuống dòng) được TÁCH và luật allow phải khớp MỌI phần; lệnh có
  * thay thế (`$(…)`, backtick, `${…}`, `<(…)`), chuyển hướng (`>`/`<`), dấu nháy lệch hay ký tự nháy/ngắt Unicode thì KHÔNG BAO GIỜ được allow
  * theo luật (vẫn có thể bị deny/ask). Phần nằm trong dấu nháy không bị tách.
  */
+
+import { locaithToolName } from './toolNames';
 
 export type RuleAction = 'allow' | 'ask' | 'deny';
 export type RuleSource = 'user' | 'workspace';
@@ -52,6 +59,8 @@ export type RuleSubject =
 export interface MatchOptions {
   /** Windows: đường dẫn không phân biệt hoa/thường. */
   caseInsensitivePaths?: boolean;
+  /** Thư mục người dùng (dấu `/`), để hiểu đặc tả `~/…` kiểu Claude Code. Thiếu → luật `~/…` không khớp gì. */
+  homeDir?: string;
 }
 
 const MAX_TOOL = 80;
@@ -65,10 +74,11 @@ export function parseRule(text: string): ParsedRule | null {
   if (!s || s.length > MAX_TOOL + MAX_SPEC + 2 || CONTROL_CHARS.test(s)) return null;
   const open = s.indexOf('(');
   if (open < 0) {
-    return validTool(s) ? { tool: s } : null;
+    return validTool(s) ? { tool: locaithToolName(s) } : null;
   }
   if (!s.endsWith(')')) return null;
-  const tool = s.slice(0, open).trim();
+  // Tên kiểu Claude Code (Bash, Read, Edit…) → tên nội bộ: luật viết theo README / `locaith help` phải có tác dụng thật.
+  const tool = locaithToolName(s.slice(0, open).trim());
   const spec = s.slice(open + 1, -1).trim();
   if (!validTool(tool) || !spec || spec.length > MAX_SPEC) return null;
   if (isPathTool(tool) && hasDotDot(spec)) return null;
@@ -358,6 +368,26 @@ export function stripCommandPrefix(segment: string): string {
 // Đánh giá
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Đặc tả đường dẫn tuyệt đối kiểu Claude Code → mẫu tuyệt đối (dấu `/`). `undefined` = không phải dạng này; `null` = dạng này nhưng không dùng được
+ * (`~/…` khi không biết thư mục người dùng, hoặc rỗng) → luật không khớp gì.
+ *   `//home/a/**` → `/home/a/**` · `//E:/secrets/**` → `E:/secrets/**` · `~/.ssh/**` → `<home>/.ssh/**`
+ */
+export function claudeAbsoluteSpec(spec: string, homeDir?: string): string | null | undefined {
+  const s = spec.replace(/\\/g, '/');
+  if (s.startsWith('//')) {
+    const rest = s.replace(/^\/+/, '');
+    if (!rest) return null;
+    return /^[A-Za-z]:\//.test(rest) ? rest : `/${rest}`;
+  }
+  if (s === '~' || s.startsWith('~/')) {
+    const home = (homeDir ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!home) return null;
+    return s === '~' ? home : `${home}/${s.slice(2)}`;
+  }
+  return undefined;
+}
+
 /** Một luật có khớp (tên công cụ + chủ thể) không. `strict` = đang xét allow. */
 export function ruleMatches(rule: ParsedRule, tool: string, subject: RuleSubject, strict: boolean, opts: MatchOptions = {}): boolean {
   if (!matchToolName(rule.tool, tool)) return false;
@@ -369,7 +399,12 @@ export function ruleMatches(rule: ParsedRule, tool: string, subject: RuleSubject
       return matchCommand(spec, subject.command, strict);
     case 'path': {
       const ci = !!opts.caseInsensitivePaths;
+      // Đặc tả tuyệt đối kiểu Claude Code (`//gốc/…`, `~/…`): chỉ so với đường dẫn tuyệt đối; luật allow vẫn chỉ cho đường dẫn TRONG workspace.
+      const absSpec = claudeAbsoluteSpec(spec, opts.homeDir);
+      if (absSpec !== undefined) return absSpec !== null && (!strict || subject.inWorkspace) && !!subject.abs && matchPathSpec(absSpec, subject.abs, ci);
       if (subject.inWorkspace && matchPathSpec(spec, subject.rel, ci)) return true;
+      // `/src/**` kiểu Claude Code = tính từ gốc dự án.
+      if (subject.inWorkspace && spec.startsWith('/') && matchPathSpec(spec.slice(1), subject.rel, ci)) return true;
       // Đường dẫn ngoài workspace: chỉ luật deny/ask (không strict) khớp theo đường dẫn tuyệt đối.
       if (!strict && subject.abs && matchPathSpec(spec, subject.abs, ci)) return true;
       return false;

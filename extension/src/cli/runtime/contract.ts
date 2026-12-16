@@ -36,10 +36,13 @@ export interface RuntimeStatus {
   thinking: ThinkingLevel;
   /** Tài khoản locaith.ai (nếu dùng cổng Locaith). */
   account?: { loggedIn: boolean; email?: string; plan?: string };
-  /** Ngữ cảnh đã dùng (ước lượng), cửa sổ của model và phần trăm. */
-  context: { tokens: number; window: number; percent: number };
-  /** Tổng token của phiên (đã tính cả agent con nếu có số). */
-  usage: { input: number; output: number };
+  /**
+   * Ngữ cảnh đã dùng (ước lượng), cửa sổ của model và phần trăm (theo cửa sổ). (0.4.13) `compactAt` = ngưỡng TỰ NÉN hiệu dụng (token; model 1M: 400k) —
+   * thanh ở chân màn hình tính % theo mốc này (100% = sắp nén); vắng khi tự nén tắt.
+   */
+  context: { tokens: number; window: number; percent: number; compactAt?: number };
+  /** Tổng token của phiên (đã tính cả agent con nếu có số). (0.4.13) `cacheRead`/`cacheWrite`: phần đầu vào đọc lại / ghi vào bộ nhớ đệm prompt (nếu hãng báo). */
+  usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
   /** (cli-rt) Token đã dùng bởi các agent con (số mới nhất agent con báo, cộng dồn theo lệnh gọi) — KHÔNG nằm trong `usage`/`costUsd` (không biết tách vào/ra). */
   subAgentTokens?: number;
   /** Chi phí ước tính (USD) — chỉ khi danh mục model có giá thật. */
@@ -187,6 +190,8 @@ export interface CliRuntime {
 
   /** Đóng sạch: dừng tác vụ nền, đóng MCP, ghi phiên. Gọi đúng một lần khi thoát. */
   dispose(): Promise<void>;
+  /** (0.4.13, tuỳ chọn) Ghi phiên ngay (dùng khi sắp thoát vì lỗi không bắt được). */
+  saveNow?(): Promise<void>;
 
   /** (cli-rt, tuỳ chọn) Kết quả lượt chạy gần nhất (mã thoát chế độ in một lần). */
   lastResult?(): RunResultInfo;

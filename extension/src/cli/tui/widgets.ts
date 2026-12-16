@@ -141,7 +141,10 @@ export function renderFooter(o: FooterOptions): string {
   if (status) {
     if (status.model) right.push(th.muted(shortModel(status.model)));
     if (status.context && status.context.window > 0) {
-      const p = Math.round(status.context.percent);
+      // (0.4.13) % tính theo mốc TỰ NÉN (100% = sắp nén), như «context left until auto-compact» của Claude Code — model 1M nén ở 400k, nên % theo cửa sổ
+      // chỉ lên tới ~40% rồi bị nén, trông như nén quá sớm. Tự nén tắt → % theo cửa sổ như cũ.
+      const c = status.context;
+      const p = c.compactAt && c.compactAt > 0 ? Math.min(999, Math.round((c.tokens / c.compactAt) * 100)) : Math.round(c.percent);
       const txt = tr('tui.ctx', { p });
       right.push(p >= 95 ? th.err(txt) : p >= 80 ? th.warn(txt) : th.muted(txt));
     }

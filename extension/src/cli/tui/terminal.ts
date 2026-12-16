@@ -32,8 +32,15 @@ export interface SessionOptions {
   processHandlers?: boolean;
   /** Tín hiệu SIGINT/SIGTERM/SIGHUP: trả true nếu đã xử lý (tự thoát êm); mặc định khôi phục rồi thoát. */
   onSignal?(sig: NodeJS.Signals): boolean | void;
-  /** Lỗi không bắt được. */
-  onCrash?(err: unknown): void;
+  /** Lỗi không bắt được (sắp thoát). Trả Promise (vd. ghi phiên) thì được chờ tối đa ~1,5 giây trước khi thoát. */
+  onCrash?(err: unknown): void | Promise<unknown>;
+  /**
+   * (0.4.13) Promise bị từ chối mà không ai bắt. Có hàm này → báo lỗi và CHẠY TIẾP (trước đây: thoát ngay, mất lượt đang chạy và phần phiên chưa ghi);
+   * không có → xử lý như lỗi không bắt được.
+   */
+  onRejection?(err: unknown): void;
+  /** (0.4.13) Cảnh báo của Node (thay vì in thẳng ra stderr, làm vỡ vùng vẽ của giao diện). */
+  onWarning?(w: Error): void;
   escTimeoutMs?: number;
   /** Cách hiểu byte 0x08. Mặc định: terminal THẬT (processHandlers) → đoán theo môi trường (conhost của Windows: Backspace thường); còn lại giữ 'ctrl-backspace'. */
   ctrlH?: CtrlHMode;
@@ -153,7 +160,8 @@ export class TerminalSession {
     const onExit = (): void => this.restore();
     process.on('exit', onExit);
     this.cleanups.push(() => process.off('exit', onExit));
-    const signals: NodeJS.Signals[] = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK' as NodeJS.Signals] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    // (0.4.13) Windows: đóng cửa sổ console phát SIGHUP (Windows cho ~10 giây trước khi giết tiến trình) — bắt để thoát êm và GHI PHIÊN, thay vì mất lượt đang chạy.
+    const signals: NodeJS.Signals[] = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK' as NodeJS.Signals, 'SIGHUP'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
     for (const sig of signals) {
       const h = (): void => {
         let handled = false;
@@ -171,8 +179,9 @@ export class TerminalSession {
     }
     const onUncaught = (err: unknown): void => {
       this.restore();
+      let pending: unknown;
       try {
-        this.o.onCrash?.(err);
+        pending = this.o.onCrash?.(err);
       } catch {
         /* bỏ qua */
       }
@@ -181,13 +190,47 @@ export class TerminalSession {
       } catch {
         /* bỏ qua */
       }
+      // (0.4.13) Cho việc ghi phiên (nếu có) một chút thời gian rồi mới thoát.
+      if (pending && typeof (pending as Promise<unknown>).then === 'function') {
+        setTimeout(() => process.exit(1), 1500); // không unref: tiến trình phải thoát bằng mã 1, kể cả khi vòng sự kiện đã rỗng
+        void (pending as Promise<unknown>).then(
+          () => process.exit(1),
+          () => process.exit(1),
+        );
+        return;
+      }
       process.exit(1);
     };
+    const onRejection = (err: unknown): void => {
+      if (!this.o.onRejection) return onUncaught(err);
+      try {
+        this.o.onRejection(err);
+      } catch {
+        /* bỏ qua */
+      }
+    };
     process.on('uncaughtException', onUncaught);
-    process.on('unhandledRejection', onUncaught);
+    process.on('unhandledRejection', onRejection);
+    // (0.4.13) Cảnh báo của Node mặc định in thẳng ra stderr → vỡ vùng vẽ. Trong lúc giao diện chạy: chuyển cho nhật ký, trả lại khi thoát.
+    const prevWarning = process.listeners('warning');
+    const onWarning = (w: Error): void => {
+      try {
+        this.o.onWarning?.(w);
+      } catch {
+        /* bỏ qua */
+      }
+    };
+    if (this.o.onWarning) {
+      process.removeAllListeners('warning');
+      process.on('warning', onWarning);
+    }
     this.cleanups.push(() => {
       process.off('uncaughtException', onUncaught);
-      process.off('unhandledRejection', onUncaught);
+      process.off('unhandledRejection', onRejection);
+      if (this.o.onWarning) {
+        process.off('warning', onWarning);
+        for (const l of prevWarning) process.on('warning', l as (w: Error) => void);
+      }
     });
     if (process.platform !== 'win32') {
       const onCont = (): void => this.resume();

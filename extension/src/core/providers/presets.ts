@@ -46,7 +46,7 @@ export const BUILTIN_PRESETS: ProviderPreset[] = [
     defaultModel: 'claude-opus-5-5',
     fastModelHint: [/haiku/i],
     fallbackModels: [
-      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tier: 'balanced', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', tier: 'fast', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
@@ -191,5 +191,10 @@ export function knownContextWindow(modelId: string): number | undefined {
   const id = modelId.toLowerCase();
   if (/^locaith-v5-/.test(id)) return LOCAITH_CONTEXT_WINDOW;
   if (/^deepseek-(flash|v4|v4\.\d)/.test(id)) return M;
+  // (0.4.13) Họ model mà mọi bản đã biết đều có cửa sổ 1M: model mới cùng họ (chưa có trong danh sách dựng sẵn / danh mục từ xa) không bị coi là 128K
+  // — coi nhầm thì ngưỡng nén tụt từ 400k xuống ~100k và phiên dài bị nén liên tục. Họ mới hơn mà nhỏ hơn thì danh sách thật của hãng sẽ nói đúng.
+  if (/^claude-(?:opus|sonnet|haiku|fable)-(?:[5-9]|\d{2})(?:\b|[-.])/.test(id)) return M;
+  if (/^gpt-(?:[6-9]|\d{2})(?:\b|[-.])/.test(id)) return 1_050_000;
+  if (/^gemini-(?:[3-9]|\d{2})(?:\b|[-.])/.test(id)) return M;
   return undefined;
 }

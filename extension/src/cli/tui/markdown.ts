@@ -223,6 +223,22 @@ export class MarkdownStream {
     return out;
   }
 
+  /**
+   * (0.4.13) Bỏ `n` ký tự ở cuối phần CHƯA in (dòng dở) — khi harness lùi câu bị cắt (trimTail) rồi viết tiếp. Trả `false` nếu phần cần bỏ đã in ra màn hình
+   * (không gỡ được): người gọi khi đó kết thúc dòng rồi in tiếp ở dòng mới, để chữ mới không dính vào chữ cũ.
+   */
+  rewind(n: number): boolean {
+    if (n <= 0) return true;
+    if (n > this.buf.length || this.table.length) return false;
+    const next = this.buf.slice(0, this.buf.length - n);
+    if (this.committedRows > 0) {
+      const rows = this.renderPlainLine(next);
+      if (rows.length < this.committedRows || rows.slice(0, this.committedRows).map(stripAnsi).join('') !== this.committedPlain) return false;
+    }
+    this.buf = next;
+    return true;
+  }
+
   /** Hết văn bản: xả dòng dở, đóng khối mã/bảng. */
   finish(): string[] {
     const out: string[] = [];

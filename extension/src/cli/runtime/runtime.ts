@@ -17,6 +17,10 @@ import type { RunExtension } from '../../core/engine/seams';
 import { t as engineT } from '../../core/engine/strings';
 import { Summarizer } from '../../core/engine/summarizer';
 import { estimateBlockTokens } from '../../core/engine/tokens';
+import { compactTuningFrom, effectiveCompactThreshold } from '../../core/engine/compactTuning';
+
+/** (0.4.13) Kỹ năng dựng sẵn không dùng được ở terminal. */
+const CLI_EXCLUDED_SKILLS = new Set(['chrome-bridge', 'ui-truoc-sau']);
 import { newSession, type PermissionDecision, type SessionState, type ToolDef } from '../../core/engine/types';
 import { resolveUserPathReal } from '../../core/fsutil/paths';
 import { AgentRegistry } from '../../core/agents/definitions';
@@ -110,7 +114,9 @@ export class Runtime implements CliRuntime {
   private trusted = false;
   providers!: CliProviders;
   host!: CliToolHost;
-  readonly skills = new SkillRegistry(builtinSkills());
+  // (0.4.13) Bỏ kỹ năng không chạy được ở terminal khỏi danh mục (mỗi lần gọi model đều gửi danh mục này): `chrome-bridge` cần công cụ `chrome` của bản VS Code,
+  // `ui-truoc-sau` cần chụp trang và khung chat để đặt ảnh trước/sau cạnh nhau.
+  readonly skills = new SkillRegistry(builtinSkills().filter((s) => !CLI_EXCLUDED_SKILLS.has(s.name)));
   readonly agents = new AgentRegistry();
   readonly slashReg = new SlashRegistry();
   repo!: SessionRepo;
@@ -302,6 +308,13 @@ export class Runtime implements CliRuntime {
     // Thông tin tài khoản: chỉ đọc bộ đệm đã có; làm mới ở nền, không chặn khởi động. Chế độ in một lần (-p) không hiện thông tin này
     // nên khỏi gọi mạng thêm (đồng ý thông báo dữ liệu thiếu sẽ lộ ra ở chính lượt chạy qua mã 403 của cổng).
     if (this.opts.interactive && !this.providers.overridden) void this.account.refresh().catch(() => undefined);
+    // (0.4.13) Danh sách model mới (danh mục từ xa + danh sách thật của mọi hãng có khoá) tải ở nền: /model mở ra là có ngay, model mới có đúng cửa sổ ngữ cảnh.
+    if (this.opts.interactive && !this.providers.overridden) {
+      void this.providers
+        .prefetch({ remote: true })
+        .then(() => this.scheduleStatus())
+        .catch(() => undefined);
+    }
     for (const n of this.startupNotices) this.emit({ t: 'toast', level: 'warn', text: n });
   }
 
@@ -431,6 +444,7 @@ export class Runtime implements CliRuntime {
       for (const m of s.messages) for (const b of m.content) tokens += estimateBlockTokens(b);
     }
     const meter = buildMeter(s, this.transcript, this.providers.pricing(s.provider, s.model));
+    const compactAt = this.compactThreshold(window);
     const acct = this.account.current();
     const notices: string[] = [];
     if (!this.trusted) notices.push(this.tr('noticeUntrusted'));
@@ -448,8 +462,13 @@ export class Runtime implements CliRuntime {
       mode: s.mode,
       thinking: s.thinkingLevel,
       ...(s.provider === LOCAITH_PROVIDER_ID || acct.loggedIn ? { account: { loggedIn: acct.loggedIn, ...(acct.email ? { email: acct.email } : {}), ...(acct.plan ? { plan: acct.plan } : {}) } } : {}),
-      context: { tokens, window, percent: window > 0 ? Math.min(999, Math.round((tokens / window) * 100)) : 0 },
-      usage: { input: meter.inputTokens, output: meter.outputTokens },
+      context: { tokens, window, percent: window > 0 ? Math.min(999, Math.round((tokens / window) * 100)) : 0, ...(compactAt ? { compactAt } : {}) },
+      usage: {
+        input: meter.inputTokens,
+        output: meter.outputTokens,
+        ...(s.usageTotals.cacheRead ? { cacheRead: s.usageTotals.cacheRead } : {}),
+        ...(s.usageTotals.cacheWrite ? { cacheWrite: s.usageTotals.cacheWrite } : {}),
+      },
       ...(this.subAgentTotal() > 0 ? { subAgentTokens: this.subAgentTotal() } : {}),
       ...(meter.costUsd !== undefined ? { costUsd: meter.costUsd } : {}),
       running: this.running,
@@ -919,7 +938,19 @@ export class Runtime implements CliRuntime {
       limiter: this.limiter,
       writeLock: this.writeLock,
       extensions: () => this.extensionsFor(true),
+      surface: 'cli', // (0.4.13) agent con (kể cả agent kiểm tra) cũng là Locaith CLI ở terminal
     };
+  }
+
+  /** (0.4.13) Ngưỡng TỰ NÉN hiệu dụng cho cửa sổ `window` (cùng công thức với engine: model 1M → 400k). `undefined` khi tự nén tắt. */
+  compactThreshold(window: number): number | undefined {
+    if (!(window > 0)) return undefined;
+    try {
+      const es = buildEngineSettings(this.store, { lang: this.lang, contextWindow: window });
+      return es.autoCompact ? effectiveCompactThreshold(window, es.compactAt, compactTuningFrom(es)) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   engineSettings() {
@@ -1051,6 +1082,8 @@ export class Runtime implements CliRuntime {
   async createEngine(): Promise<AgentEngine> {
     const s = this.session;
     const provider = this.providers.get(s.provider);
+    // (0.4.13) Model mới chưa có thông số → hỏi danh sách thật của hãng (≤ 2,5 giây) trước khi tính cửa sổ ngữ cảnh: tránh coi nhầm là 128K rồi nén quá sớm.
+    if (this.providers.modelInfoMissing(s.provider, s.model)) await this.providers.ensureModelInfo(s.provider, s.model).catch(() => undefined);
     const settings = this.engineSettings();
     const summarizerOn = this.store.get<boolean>('summarizer.enabled', this.opts.interactive) !== false;
     const fast = summarizerOn ? await this.providers.fastTarget(s.provider, s.model).catch(() => null) : null;

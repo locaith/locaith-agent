@@ -208,7 +208,13 @@ export async function runPrint(a: ParsedArgs, d: PrintDeps): Promise<number> {
       session_id: status.sessionId,
       num_turns: sum.turns,
       duration_ms: ms,
-      usage: { input_tokens: status.usage.input, output_tokens: status.usage.output },
+      usage: {
+        input_tokens: status.usage.input,
+        output_tokens: status.usage.output,
+        // (0.4.13) Như Claude Code: phần đầu vào đọc lại / ghi vào bộ nhớ đệm prompt (đã nằm trong input_tokens).
+        ...(status.usage.cacheRead ? { cache_read_input_tokens: status.usage.cacheRead } : {}),
+        ...(status.usage.cacheWrite ? { cache_creation_input_tokens: status.usage.cacheWrite } : {}),
+      },
       ...(status.costUsd !== undefined ? { total_cost_usd: status.costUsd } : {}),
       // Khoá của CLI 0.3.x — giữ để script cũ không vỡ.
       ok,

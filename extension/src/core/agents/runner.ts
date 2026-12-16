@@ -44,6 +44,8 @@ export interface AgentServices {
   onSwitch?: FailoverHooks['onSwitch'];
   /** (lane:hooks) Extension bổ sung cho engine của agent con (vd. PreToolUse/PostToolUse) — nếu không, hook bị vượt qua bằng công cụ `agent`. */
   extensions?(): RunExtension[];
+  /** (0.4.13) Bề mặt của luồng chính ('cli' = terminal): agent con dùng cùng hồ sơ prompt — không tự nhận «đang chạy trong VS Code», không mang luật chỉ có ở VS Code. */
+  surface?: 'vscode' | 'cli';
 }
 
 export interface RunAgentOptions {
@@ -300,6 +302,7 @@ export async function runSubAgent(svc: AgentServices, ctx: ToolContext, o: RunAg
       settings: { ...settings, maxTurns, contextWindow: first.contextWindow },
       emit,
       extensions: [...coreRunExtensions(), ...(svc.extensions?.() ?? [])], // (lane:hooks)
+      ...(svc.surface ? { surface: svc.surface } : {}),
     });
     const run = await engine.run({ session, content: [{ type: 'text', text: brief(o.def, o.prompt, settings.language, maxTurns) }], signal: ctx.signal });
     streaming = 0;

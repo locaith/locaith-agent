@@ -7,12 +7,14 @@
  */
 
 import { ModelPool } from '../../core/orchestration/pool';
+import { ModelCatalog } from '../../core/providers/catalog';
+import { readLiveSeeds, readRemoteCatalog, refreshRemoteCatalog, remoteCatalogDisabled, writeLiveSeed } from './modelCache';
 import { ACCOUNT_PRESETS, BUILTIN_PRESETS, knownContextWindow, type ProviderPreset } from '../../core/providers/presets';
 import { gatewayDiagnosticHeaders } from '../../core/providers/gatewayDiagnostics';
 import { LOCAITH_MODEL_FLASH, LOCAITH_PROVIDER_ID } from '../../core/providers/locaithGateway';
 import type { AccountProviderHooks, CustomProviderConfig } from '../../core/providers/registry';
 import { ProviderService } from '../../core/providers/service';
-import { ProviderError, type LLMProvider, type LogLevel, type ModelInfo } from '../../core/types';
+import { ProviderError, type LLMProvider, type LogLevel, type ModelInfo, type ModelListResult } from '../../core/types';
 import type { SettingsStore } from './config';
 import { t as cliT } from '../i18n';
 import { customEnvName, readStoredKeys, storedKeyFor, validateBaseUrls, validateCustomProviders } from '../providerStore';
@@ -75,6 +77,9 @@ export interface ModelGroup {
   models: ModelInfo[];
   hasKey: boolean;
   source: 'live' | 'cache' | 'fallback';
+  /** (0.4.13) Không hỏi được hãng: khoá bị từ chối · không tới được máy chủ · khác — danh sách đang hiện là bản đã lưu / dựng sẵn. */
+  errorKind?: 'auth' | 'network' | 'other';
+  error?: string;
 }
 
 const headerSafe = (v: string, max: number): string => v.replace(/[^A-Za-z0-9 ._/-]/g, '_').slice(0, max);
@@ -97,6 +102,11 @@ export class CliProviders {
         ...(ticket ? { 'x-locaith-ticket': headerSafe(ticket, 120) } : {}),
       }),
     };
+    // (0.4.13) Danh sách thật của mỗi hãng được lưu xuống đĩa (~/.locaith/cache/models-live.json) để lần mở sau dùng ngay — model mới có đúng cửa sổ ngữ cảnh từ lượt đầu.
+    const catalog = new ModelCatalog({
+      log: (m) => i.log('warn', m),
+      onLive: this.override ? undefined : (id, rec) => writeLiveSeed(i.home, id, rec),
+    });
     this.service = new ProviderService({
       baseUrls: () => this.baseUrls(),
       customProviders: () => this.customProviders(),
@@ -108,9 +118,72 @@ export class CliProviders {
       env: i.env,
       fetchImpl: i.fetchImpl,
       account,
+      catalog,
     });
     if (this.override) this.service.registry.addExtraProvider(this.override, [{ id: this.overrideModel, label: this.overrideModel }]);
+    else {
+      // Danh mục từ xa đã đệm (không gọi mạng ở đây) + danh sách thật đã lưu.
+      const remote = this.remoteEnabled() ? readRemoteCatalog(i.home) : undefined;
+      if (remote) this.service.applyRemoteCatalog(remote);
+      this.seedFromDisk();
+    }
     this.pool = new ModelPool(this.service);
+  }
+
+  // ── danh mục model (0.4.13) ────────────────────────────────────────────────
+
+  private remoteEnabled(): boolean {
+    return !remoteCatalogDisabled(this.i.env, this.i.settings.get<unknown>('models.remoteCatalog', true));
+  }
+
+  /** Nạp danh sách thật đã lưu từ lần chạy trước vào danh mục trong bộ nhớ (chỉ mục chưa có gì). */
+  private seedFromDisk(): void {
+    try {
+      const seeds = readLiveSeeds(this.i.home);
+      for (const [id, seed] of Object.entries(seeds)) this.service.registry.catalog.seed(id, seed);
+    } catch {
+      /* chỉ là bộ đệm */
+    }
+  }
+
+  /**
+   * Chạy NỀN khi mở CLI tương tác: (1) hỏi lại danh mục từ xa nếu bản đệm đã cũ (`remote`), (2) hỏi danh sách thật của mọi hãng đang có khoá, song song.
+   * `/model` mở ra là có ngay danh sách mới, cửa sổ ngữ cảnh của model mới đúng. Không bao giờ ném.
+   */
+  async prefetch(o: { remote: boolean }): Promise<void> {
+    if (this.override) return;
+    if (o.remote && this.remoteEnabled()) {
+      const cat = await refreshRemoteCatalog({ home: this.i.home, ...(this.i.fetchImpl ? { fetchImpl: this.i.fetchImpl } : {}) }).catch(() => undefined);
+      if (cat) {
+        this.service.applyRemoteCatalog(cat);
+        this.i.log('info', `Danh mục model từ xa: đã cập nhật${cat.updated ? ` (${cat.updated})` : ''}.`);
+      }
+    }
+    await Promise.all(this.usableIds().map((id) => this.service.registry.catalog.list(id).catch(() => undefined)));
+  }
+
+  /**
+   * Model của phiên chưa có thông số (không có trong danh sách đã đệm / dự phòng / bảng theo tên) → hỏi danh sách thật của hãng, tối đa `timeoutMs`,
+   * TRƯỚC khi tính cửa sổ ngữ cảnh cho lượt chạy. Không có bước này, model mới bị coi là 128K ở lượt đầu và phiên dài bị nén ngay.
+   */
+  /** Đồng bộ, không gọi mạng: model này còn THIẾU thông số (cửa sổ ngữ cảnh) và hỏi hãng được (có khoá)? */
+  modelInfoMissing(providerId: string, model: string): boolean {
+    if (this.override || !model) return false;
+    if (this.info(providerId, model)?.contextWindow || knownContextWindow(model)) return false;
+    return this.service.has(providerId) && this.hasKey(providerId);
+  }
+
+  async ensureModelInfo(providerId: string, model: string, timeoutMs = 2500): Promise<void> {
+    if (!this.modelInfoMissing(providerId, model)) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      this.service.registry.catalog.list(providerId).catch(() => undefined),
+      new Promise<void>((r) => {
+        timer = setTimeout(r, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
   }
 
   // ── cấu hình ────────────────────────────────────────────────────────────────
@@ -132,6 +205,8 @@ export class CliProviders {
     // SettingsStore đệm 300 ms: vừa ghi tệp xong mà không bỏ đệm thì sẽ đọc lại bản cũ.
     this.i.settings.invalidate();
     this.service.reconfigure();
+    // Dựng lại registry làm mất danh sách đã đệm: nạp lại bản đã lưu (khoá đổi thì dấu vân khác, `list()` tự bỏ).
+    if (!this.override) this.seedFromDisk();
   }
 
   /**
@@ -425,24 +500,36 @@ export class CliProviders {
     return this.service.fastTarget(sessionProviderId);
   }
 
-  /** Danh sách model cho `/model` (chỉ nhà cung cấp đã có khoá). Hỏi mạng có hạn giờ; lỗi → danh sách dự phòng. */
+  /**
+   * Danh sách model cho `/model` (chỉ nhà cung cấp đã có khoá). Mọi hãng được hỏi SONG SONG trong cùng một hạn giờ (trước 0.4.13: lần lượt, mỗi hãng tới 4 giây);
+   * hết giờ / lỗi → bản đã lưu hoặc dự phòng, kèm lý do (khoá bị từ chối…) để giao diện nói rõ vì sao danh sách có thể cũ.
+   */
   async listModels(timeoutMs = 4000): Promise<ModelGroup[]> {
-    const out: ModelGroup[] = [];
-    for (const id of this.override ? [this.override.id] : this.service.registry.ids().filter((x) => x !== 'demo' && x !== 'auto')) {
-      const has = this.hasKey(id);
-      if (!has) continue;
-      let res: { models: ModelInfo[]; source: 'live' | 'cache' | 'fallback' };
-      try {
-        res = await Promise.race([
-          this.service.registry.catalog.list(id),
-          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs).unref?.()),
-        ]);
-      } catch {
-        const peek = this.service.registry.catalog.peek(id);
-        res = { models: peek?.models ?? this.service.registry.catalog.fallbackOf(id), source: peek ? 'cache' : 'fallback' };
-      }
-      out.push({ providerId: id, label: this.label(id), models: res.models, hasKey: has, source: res.source });
+    const ids = (this.override ? [this.override.id] : this.service.registry.ids().filter((x) => x !== 'demo' && x !== 'auto')).filter((id) => this.hasKey(id));
+    const catalog = this.service.registry.catalog;
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<null>((r) => {
+      timer = setTimeout(() => r(null), timeoutMs);
+      timer.unref?.();
+    });
+    try {
+      return await Promise.all(
+        ids.map(async (id): Promise<ModelGroup> => {
+          const res: ModelListResult | null = await Promise.race([catalog.list(id).catch(() => null), deadline]);
+          const r = res ?? catalog.peek(id) ?? { models: catalog.fallbackOf(id), source: 'fallback' as const };
+          return {
+            providerId: id,
+            label: this.label(id),
+            models: r.models,
+            hasKey: true,
+            source: res ? r.source : r.source === 'live' ? 'cache' : r.source,
+            ...(r.errorKind ? { errorKind: r.errorKind } : {}),
+            ...(r.error ? { error: r.error } : {}),
+          };
+        }),
+      );
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return out;
   }
 }
