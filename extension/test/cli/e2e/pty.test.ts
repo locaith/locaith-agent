@@ -44,7 +44,7 @@ d('e2e pty', () => {
     const s = await open();
     const t = s.text();
     expect(t).toContain('Locaith CLI');
-    expect(t).toContain('locaith-v5-flash');
+    expect(t).toContain('locaith-v5.1-flash');
     expect(t).toMatch(/[▀▄█]/);
     expect(t).toContain('? phím tắt');
     s.write('\x03'); // Ctrl+C: có chữ? không → nhắc
