@@ -55,6 +55,7 @@ Trong phiên gõ `/provider`: nhà cung cấp vừa thêm dùng được ngay. K
 
 Chế độ (đổi bằng `Shift+Tab` hoặc `--permission-mode`): **default** (hỏi trước khi sửa tệp/chạy lệnh) · **acceptEdits** (tự nhận chỉnh sửa tệp) · **plan** (chỉ đọc, lập kế hoạch) · **bypassPermissions** (không hỏi — thận trọng).
 Luật chi tiết trong cài đặt `permissions.allow / ask / deny`, cú pháp `Bash(npm test:*)`, `Edit(src/**)`, `Read(.env*)`, `WebFetch(domain:github.com)`, `mcp__máy-chủ__*`; thứ tự **deny > ask > allow**.
+Tên kiểu Claude Code (`Bash`, `Read`, `Edit`, `Write`, `LS`, `WebFetch`…) và tên nội bộ (`run_command`, `read_file`, `edit_file`…) đều được hiểu (từ 0.4.13); đường dẫn `//tuyệt/đối/**`, `~/…`, `/tính-từ-gốc-dự-án/**` như Claude Code.
 Mọi thao tác ngoài thư mục làm việc, tệp bí mật và lệnh nguy hiểm luôn hỏi. Mọi sửa đổi tệp được chụp lại (checkpoints) để **quay lại** bằng `/rewind`.
 
 ## Chế độ in một lần (script, CI)
@@ -81,13 +82,15 @@ Không có terminal để hỏi: thao tác chưa được cấp quyền bị **t
 ## Phiên, ký ức, cài đặt
 
 - Mỗi cuộc trò chuyện tự lưu ở `~/.locaith/sessions`. `locaith -c` tiếp tục phiên gần nhất của thư mục; `locaith -r [id]` mở lại; `locaith sessions` liệt kê.
-- Ngữ cảnh tự **nén** ở 80% cửa sổ (kết quả công cụ cũ được lược trước, bản tóm tắt có cấu trúc giữ nguyên yêu cầu của bạn); `/compact <giữ gì>` để nén tay.
+- Ngữ cảnh tự **nén** một lần cho gọn khi chạm mốc (80% cửa sổ; model 1M: 400k token) — kết quả công cụ cũ được lược theo đợt lớn trước, bản tóm tắt có cấu trúc giữ nguyên yêu cầu của bạn, tệp đã đọc/sửa, lệnh đã chạy, danh sách việc. «ngữ cảnh %» ở chân màn hình tính theo mốc tự nén (100% = sắp nén); `/context` xem chi tiết, `/compact <giữ gì>` để nén tay.
+- `/status` cho biết bao nhiêu phần trăm token đầu vào được **đọc lại từ bộ nhớ đệm prompt** (rẻ hơn nhiều lần) — phiên có đang tiết kiệm token không.
+- **Danh sách model tự cập nhật**: `/model` hỏi thẳng từng hãng bằng khoá của bạn (lưu ở `~/.locaith/cache`, lần mở sau dùng ngay) và một danh mục nhỏ trên locaith.ai — model mới hiện ra mà không cần cài bản mới. Khoá bị hãng từ chối thì `/model` và `locaith doctor` nói rõ.
 - **Chỉ dẫn dự án**: `LOCAITH.md` (hoặc `AGENTS.md`, `CLAUDE.md`) ở gốc dự án và `~/.locaith/LOCAITH.md`; `/init` tạo giúp. **Ký ức bền** ở `.locaith/memory/MEMORY.md` và `~/.locaith/memory/MEMORY.md`.
 - **Cài đặt** (JSON, khoá giống extension bỏ tiền tố `locaithAgent.`): `~/.locaith/settings.json` (cá nhân) < `<dự-án>/.locaith/settings.json` < `<dự-án>/.locaith/settings.local.json`.
   `locaith config` in đường dẫn các tệp; `locaith help settings` có ví dụ.
 - **Hooks** (cùng lược đồ Claude Code), **MCP** (`.mcp.json`, `~/.locaith/mcp.json`, `--mcp-config`), kỹ năng (`.locaith/skills`), agent con (`.locaith/agents`): `locaith help hooks`, `locaith help mcp`.
 
-Biến môi trường: `LOCAITH_API_KEY`, `LOCAITH_LANG=vi|en`, `NO_COLOR=1`, `LOCAITH_ASCII=1` (khung/biểu tượng ASCII), `LOCAITH_HOME` (đổi thư mục `~/.locaith`), `LOCAITH_NODE` (đường dẫn Node riêng).
+Biến môi trường: `LOCAITH_API_KEY`, `LOCAITH_LANG=vi|en`, `NO_COLOR=1`, `LOCAITH_ASCII=1` (khung/biểu tượng ASCII), `LOCAITH_HOME` (đổi thư mục `~/.locaith`), `LOCAITH_NODE` (đường dẫn Node riêng), `LOCAITH_NO_REMOTE_CATALOG=1` (không tải danh mục model từ locaith.ai).
 
 ## Lệnh con
 

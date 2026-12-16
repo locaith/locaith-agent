@@ -1,6 +1,32 @@
 # Changelog
 
 
+## locaith-cli 0.4.13 - 2026-12-16 (PyPI)
+
+- **New models show up without a new release.** `/model` asks each vendor for its model list with your own key, in parallel (before: one vendor after another, up to 4 s each), and the lists are saved in `~/.locaith/cache` so the next start has them at once. A small catalog at `https://locaith.ai/cli/models.json` (fetched at most every 12 hours, ETag, data only, checked field by field) fills in labels and context windows for vendors whose API does not give them, and keeps the built-in list current. Turn it off with `LOCAITH_NO_REMOTE_CATALOG=1` or `"models.remoteCatalog": false`. The built-in Claude list now has Claude Fable 5.2.
+- **A new model is no longer treated as a 128K model.** Before, a model that was not in the built-in list (a newer Claude, GPT or Gemini, or one picked from a live list in an earlier session) got a 128K context window on the first turn, so a long session was compacted at ~100k tokens instead of 400k. The CLI now waits up to 2.5 s for the vendor's list when the model is unknown, and known families (Claude 5+, GPT-6+, Gemini 3+) default to their real window.
+- **A rejected key is reported.** When a vendor refuses your key (wrong or revoked), `/model` says so on that vendor's group ("key rejected (built-in list)") instead of quietly showing an old built-in list, and `locaith doctor` checks every vendor key with a real request instead of only checking that one is set.
+- **Permission rules understand Claude Code names.** `Bash(npm test:*)`, `Read(.env*)`, `Edit(src/**)`, `Write`, `LS`, `WebFetch(domain:…)` and the internal names (`run_command`, `read_file`…) are the same rule, in settings, `/permissions`, `--allowedTools` and `--disallowedTools`. Before, the README and `locaith help` taught the Claude names but only the internal names matched, so a `deny` rule written as documented blocked nothing. Claude Code path forms work too: `//absolute/path/**`, `~/…`, `/from-project-root/**`.
+- **Context compaction, less choppy and closer to Claude Code / Codex.**
+  - The footer's "context %" now counts toward the auto-compact point (100% = about to compact; a 1M model compacts at 400k tokens), like "context left until auto-compact". Before it counted the whole window, so a 1M model seemed to compact "at 40%". `/context` shows the compact point and how far away it is.
+  - With a context window of 400k or less, an early trim of old tool results must now free at least 25% of the compact point. In a 600-step simulation, history edits (each one rewrites the prompt cache) dropped from 81 to 59 at 128k and from 50 to 36 at 200k, and each one frees more. 1M models are unchanged: one trim of ~75k tokens at the 400k cap.
+  - The model that writes the summary's "decisions" and "remaining work" now reads up to 240k characters of the conversation on large windows (before: 90k, the start and the end only), so decisions from the middle of a long session are kept.
+- **Fewer tokens per turn.**
+  - Project instructions and memory are taken once per session (refreshed after each compaction; instruction files re-read when you send a message). Before, they were re-read on every model call, so one `remember` mid-run changed the system prompt and the whole conversation missed the prompt cache — on the Locaith gateway a miss costs about 50× a hit.
+  - The independent checker no longer runs after a quick one-file edit (read → edit → answer) or after `remember`. It runs when 2 or more files changed, or a file changed in a run of 4 or more turns; `/verify` checks any run on demand. The "run a check first" reminder no longer fires after `remember`.
+  - The "what it is doing" status line is summarised every 2,500 characters / 6 s, at most 6 times an answer (before: every 700 characters / 1.5 s, up to 14 times). Settings: `summarizer.everyChars`, `summarizer.everyMs`, `summarizer.maxPills`.
+  - The terminal prompt no longer mentions VS Code-only tools (`get_diagnostics`, before/after screenshots) and no longer lists the `chrome-bridge` and `ui-truoc-sau` skills, which cannot run in a terminal. With Locaith models it no longer asks to load the memory skill at the start of every conversation (memory is already loaded). Sub-agents and the checker now get the terminal prompt instead of the VS Code one.
+  - `/status` shows how much of the input was read back from the prompt cache, and `-p --output-format json` adds `cache_read_input_tokens` / `cache_creation_input_tokens` to `usage`.
+- **Reading and running.** `read_file` stops at about 32k characters on a line boundary and says exactly where to continue; before, a long file could lose its middle while the hint suggested nothing was skipped. Very long command output keeps more of the end (errors and test summaries are there).
+- **Stability.**
+  - A connection that drops in the middle of an answer is retried once with the same request (before: the turn ended with an error).
+  - An MCP server that dies while being written to no longer crashes the CLI.
+  - An unhandled promise rejection is shown as an error line instead of closing the CLI; closing the console window on Windows saves the session first.
+  - Resizing the window while an answer streams no longer leaves duplicated input boxes and spinner lines in the scrollback (one redraw once the size settles).
+  - When the engine cuts back a sentence and continues (output limit, a stalled model), the screen no longer glues the old and new text together.
+- Most of this is in the shared core, so the VS Code extension gets it in its next release (the terminal-only parts — /model, doctor, footer, status line — stay CLI-only).
+- `pip install -U locaith-cli`.
+
 ## 0.7.32 - 2026-12-15
 
 - **Chrome / Edge: personal Zalo pictures, stickers and reactions now reach the Locaith Solo ERP.** Before, only text was read, so the ERP showed no pictures and no reactions ("không hiển thị ảnh đồng bộ, không thấy đồng bộ thả tim").

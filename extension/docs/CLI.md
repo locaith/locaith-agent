@@ -1,4 +1,4 @@
-# Locaith CLI — hướng dẫn sử dụng (0.4.12)
+# Locaith CLI — hướng dẫn sử dụng (0.4.13)
 
 Trợ lý lập trình Locaith ngay trong terminal. **Cùng lõi** với extension VS Code: cùng engine, công cụ, kỹ năng, hooks, checkpoints/rewind,
 tác vụ nền, MCP, luật quyền, nén ngữ cảnh. Model chạy ở cổng Locaith (`locaith-v5-flash`, `locaith-v5-si`) hoặc khoá hãng khác của bạn
@@ -40,7 +40,7 @@ Khoá tài khoản lưu ở `~/.locaith/cli.json` (quyền 600). Máy chủ/CI: 
 
 ## Màn hình tương tác
 
-Khung chào (logo «Lo», tài khoản, model, thư mục, mẹo) → hội thoại → ô nhập có viền bo tròn → dải trạng thái (chế độ quyền · model · ngữ cảnh % · nhánh git).
+Khung chào (logo «Lo», tài khoản, model, thư mục, mẹo) → hội thoại → ô nhập có viền bo tròn → dải trạng thái (chế độ quyền · model · ngữ cảnh % · nhánh git). «ngữ cảnh %» tính theo **mốc tự nén** (100% = sắp nén; model 1M nén ở 400k token, không phải 1M) — `/context` ghi rõ mốc và còn bao nhiêu.
 Mọi dòng đã xong được **in thẳng vào scrollback** của terminal (cuộn, chọn, sao chép bằng chuột/phím của terminal); chỉ vùng nhỏ ở đáy được vẽ lại.
 
 | Bạn thấy | Nghĩa |
@@ -202,10 +202,11 @@ Nhiều máy chủ OpenAI-compatible không có `/models`: khai `models` để d
   Ví dụ: `{ "language": "vi", "agent": { "compactAtPercent": 90, "verify": "auto" }, "permissions": { "allow": ["Bash(npm test:*)"] }, "checkpoints": { "enabled": true } }`.
 - **Chế độ quyền**: `default` (hỏi trước khi sửa/chạy lệnh) · `acceptEdits` · `plan` (chỉ đọc, lập kế hoạch rồi xin duyệt) · `bypassPermissions` (không hỏi — thận trọng; chỉ bật được nếu `agent.allowBypassPermissions` ở cài đặt cá nhân).
 - **Luật quyền** `permissions.allow|ask|deny` (cú pháp `tool(đặc-tả)`: `Bash(npm test:*)`, `Edit(src/**)`, `Read(.env*)`, `WebFetch(domain:github.com)`, `mcp__máy-chủ__*`); deny > ask > allow, tính trước chế độ; lệnh ghép phải khớp từng phần; luật áp cả cho agent con và agent kiểm tra.
+  Tên kiểu Claude Code và tên nội bộ đều được (0.4.13): `Bash` = `run_command`, `Read` = `read_file`, `Edit`/`MultiEdit` = `edit_file`, `Write` = `write_file`, `LS` = `list_dir`, `WebFetch` = `fetch_url`, `WebSearch` = `web_search`; đường dẫn `//tuyệt/đối/**` (kể cả `//E:/…`), `~/…`, `/tính-từ-gốc-dự-án/**`. Trước 0.4.13 luật viết bằng tên kiểu Claude **không có tác dụng**.
   Trên hộp xin quyền chọn «Không hỏi lại…» sẽ ghi luật; `/permissions` để xem/sửa/thử.
 - **Tin cậy thư mục** (`~/.locaith/trusted.json`): chưa tin cậy thì cài đặt dự án chỉ được thêm luật `ask`/`deny`; hooks, MCP, lệnh tuỳ chỉnh và luật «cho phép» của dự án không chạy.
 - Biến môi trường: `LOCAITH_API_KEY` · `LOCAITH_LANG=vi|en` · `LOCAITH_MODEL` · `LOCAITH_PERMISSION_MODE` · `LOCAITH_SETTINGS` (JSON) · `LOCAITH_HOME` (đổi thư mục «nhà»: dữ liệu nằm ở `$LOCAITH_HOME/.locaith`) ·
-  `NO_COLOR` · `LOCAITH_ASCII=1` · `LOCAITH_NO_BROWSER=1` (không tự mở trình duyệt khi đăng nhập, chỉ in đường dẫn + ô dán) · `LOCAITH_CTRL_H=backspace|ctrl-backspace` (ép cách hiểu mã điều khiển `0x08`, xem «Sự cố thường gặp») · khoá hãng khác: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`.
+  `NO_COLOR` · `LOCAITH_ASCII=1` · `LOCAITH_NO_REMOTE_CATALOG=1` (không tải danh mục model từ locaith.ai; hoặc cài đặt `"models.remoteCatalog": false`) · `LOCAITH_NO_BROWSER=1` (không tự mở trình duyệt khi đăng nhập, chỉ in đường dẫn + ô dán) · `LOCAITH_CTRL_H=backspace|ctrl-backspace` (ép cách hiểu mã điều khiển `0x08`, xem «Sự cố thường gặp») · khoá hãng khác: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`.
 
 ## Đồng bộ với extension VS Code
 
