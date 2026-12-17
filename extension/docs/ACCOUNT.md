@@ -15,7 +15,7 @@ allowance per **5-hour session** and per **week**; a window starts with your fir
 short requests) that never refills. The server decides from your account's plan, so there is nothing to configure and nothing stored in the extension; allowances follow the real use of the model
 and are shown as percentages and renewal times, never as money. When one is used up the chat says which, when it renews and where to get more, with an **Upgrade** / **Buy a plan** button.
 If the plan cannot be read for a moment the request is let through rather than blocking someone who paid. Other providers with your own API key are unaffected, and so is the locaith.ai web chat
-(it has its own credits). See your usage in **Settings → Locaith model**, or with `locaith whoami` in the CLI.
+(it has its own credits). Documents drafted with `locaith_compose` (Compose Word) count against this same allowance since 0.7.38, not against the website's Compose Word credits. See your usage in **Settings → Locaith model**, or with `locaith whoami` in the CLI.
 
 ## How sign-in works (OAuth authorization-code + PKCE, like other developer tools)
 
@@ -41,7 +41,7 @@ If the plan cannot be read for a moment the request is let through rather than b
 | **API keys** you enter in Settings | **never sent to Locaith** | they stay in VS Code SecretStorage and go only to the provider they belong to |
 | **Conversation content, files, tool output** | **not sent to Locaith — except when you choose the Locaith-v5 model** | they go only to the model provider you chose |
 | **Locaith-v5 requests** (conversation content, attached files, tool output) | sent to Locaith's gateway **only after you accept the data notice**, and only while a Locaith-v5 model is selected | the model runs through Locaith's service; Locaith stores the content (recognisable API keys, passwords and tokens masked) to fix errors and improve the model, and may have it processed by AI infrastructure partners. Use another provider with your own API key to avoid it entirely |
-| **Compose Word requests** (`locaith_compose`, since 0.7.34: your request, the details you gave, and the open document when revising) | sent to Locaith's Compose Word service (studio-api.locaith.com/api/compose/v1) **only after you accept the data notice**, and only when you allow the tool (it asks each time unless you allow it for the session) | the same engine as locaith.ai; each finished document uses 1 Compose Word credit; not kept to improve the model unless you opted in on locaith.ai |
+| **Compose Word requests** (`locaith_compose`, since 0.7.34: your request, the details you gave, and the open document when revising) | sent to Locaith's Compose Word service (studio-api.locaith.com/api/compose/v1) **only after you accept the data notice**, and only when you allow the tool (it asks each time unless you allow it for the session) | the same engine as locaith.ai; counted in your plan's AI allowance (no Compose Word credits since 0.7.38); not kept to improve the model unless you opted in on locaith.ai |
 | Your **acceptance of the data notice** (account, notice version, time, client name) | stored on Locaith's server, per account | the audit trail of who agreed to what; nothing is sent to the gateway before it exists |
 | Remote-over-Internet traffic | relay (Supabase Realtime) | **end-to-end encrypted** — the relay sees ciphertext sizes and timing only |
 

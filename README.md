@@ -1,12 +1,12 @@
 # Locaith AI Agent for VS Code
 
-English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.37`.
+English-first VS Code Marketplace release for `LocaithAI.locaith-agent`, version `0.7.38`.
 
 > This repository contains the **source code** of Locaith AI Agent — the VS Code extension, the Chrome / Edge edition and the `locaith-cli` terminal app — together with the prebuilt release packages and their checksums. The source is published under the [Functional Source License](LICENSE) (FSL-1.1-ALv2); see [License](#license).
 
 ## What's new in 0.7.34
 
-- **Documents drafted by Locaith's Compose Word, the same engine as locaith.ai.** Ask for a công văn, tờ trình, quyết định, hợp đồng, giấy đề nghị or any document to print, send or sign, and the assistant calls the new `locaith_compose` tool instead of writing it itself: the document comes back exactly as locaith.ai makes it, in an A4 page preview, and `locaith_compose_export` saves the Word / PDF file in your workspace. Works with any chat model, uses your Locaith account (1 Compose Word credit per finished document), asks before each use and needs the Locaith data notice accepted. Details: `CHANGELOG.md`.
+- **Documents drafted by Locaith's Compose Word, the same engine as locaith.ai.** Ask for a công văn, tờ trình, quyết định, hợp đồng, giấy đề nghị or any document to print, send or sign, and the assistant calls the new `locaith_compose` tool instead of writing it itself: the document comes back exactly as locaith.ai makes it, in an A4 page preview, and `locaith_compose_export` saves the Word / PDF file in your workspace. Works with any chat model, counts against your Locaith plan's AI allowance like the Locaith models (no Compose Word credits since 0.7.38), asks before each use and needs the Locaith data notice accepted. Details: `CHANGELOG.md`.
 
 ### Also in 0.7.33
 
@@ -112,9 +112,9 @@ Search for **Locaith AI Agent** in VS Code Extensions, or run:
 
 ## Install from the VSIX
 
-Download [`locaith-agent-0.7.37.vsix`](releases/locaith-agent-0.7.37.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
+Download [`locaith-agent-0.7.38.vsix`](releases/locaith-agent-0.7.38.vsix), then choose **Extensions** → **...** → **Install from VSIX...**. From a terminal, run:
 
-`code --install-extension releases/locaith-agent-0.7.37.vsix`
+`code --install-extension releases/locaith-agent-0.7.38.vsix`
 
 The package manifest declares VS Code engine `^1.90.0` and publisher `LocaithAI`. The Marketplace README is English-first; the package also includes a Vietnamese guide. The package is about 13 MB because it bundles 835 open-source skills.
 

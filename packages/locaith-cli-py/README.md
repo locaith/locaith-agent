@@ -16,7 +16,7 @@ locaith                      # mở phiên tương tác (lần đầu: đăng nh
 3. Chọn **tin cậy thư mục** làm việc. Thư mục chưa tin cậy: Locaith không chạy hooks, MCP và lệnh tuỳ chỉnh của dự án.
 4. Gõ việc cần làm, ví dụ: `đọc repo này và cho tôi biết cách chạy test`.
 
-Soạn văn bản để in / gửi / ký (công văn, tờ trình, hợp đồng, giấy đề nghị…): CLI gọi **Compose Word của locaith.ai** (từ 0.4.15) nên văn bản y hệt website, xuất Word / PDF vào thư mục hiện tại. Mỗi văn bản soạn xong trừ 1 lượt Compose Word của tài khoản.
+Soạn văn bản để in / gửi / ký (công văn, tờ trình, hợp đồng, giấy đề nghị…): CLI gọi **Compose Word của locaith.ai** (từ 0.4.15) nên văn bản y hệt website, xuất Word / PDF vào thư mục hiện tại. Tính vào hạn mức AI của gói Locaith như các model Locaith (từ 0.4.19 không trừ lượt Compose Word).
 
 Model mặc định: **Locaith-v5.1-flash** (mới từ 16/12/2026; bản suy luận sâu: **Locaith-v5.1-SI**). Lựa chọn `locaith-v5-*` đã lưu tự chuyển sang bản v5.1 cùng bậc (từ 0.4.14). Đổi model: `/model`.
 

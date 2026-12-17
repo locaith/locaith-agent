@@ -57,7 +57,12 @@ describe('TuiApp + MockRuntime + xterm headless', () => {
     let t = b.screenText();
     expect(t).toContain('/compact');
     expect(t).toContain('/context');
-    expect(t.split('\n').filter((l) => l.includes('/help ')).length).toBe(1); // chỉ ở dòng mẹo của khung chào, không có trong menu
+    // Menu lọc theo «/co» không có /help. Chỉ xét phần dưới ô nhập: khung chào có thể nhắc /help ở dòng phím tắt và ở dòng mẹo
+    // (mẹo đổi theo ngày — pickTip — nên đếm cả màn hình thì cứ 7 ngày lại hỏng một ngày, như 17/12/2026).
+    const lines = t.split('\n');
+    const below = lines.slice(lines.findIndex((l) => l.includes('> /co')) + 1);
+    expect(below.some((l) => l.includes('/compact'))).toBe(true);
+    expect(below.some((l) => l.includes('/help'))).toBe(false);
     await b.type(KEY.tab);
     expect(b.screenText()).toContain('/compact');
     expect(b.app.editor.text).toBe('/compact ');

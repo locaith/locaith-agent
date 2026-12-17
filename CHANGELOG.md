@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.38 - 2026-12-17
+
+- **Compose Word no longer uses Compose Word credits.** A document drafted with `locaith_compose` in VS Code or the CLI now counts against your Locaith plan's AI allowance — the same 5-hour and weekly allowance as the Locaith models — instead of the per-document credits of the locaith.ai website. On the server side this already applies to every version since 0.7.34: an account whose Compose Word credits were used up can draft again right away.
+- When the plan's allowance is used up, the assistant shows the server's sentence word for word (which allowance, when it renews) and does not retry; before, a 429 was treated as "too many requests". The permission prompt and the tool description say how it is counted.
+
+## locaith-cli 0.4.19 - 2026-12-17 (PyPI)
+
+- Compose Word counts against the plan's AI allowance, as in VS Code 0.7.38. `pip install -U locaith-cli`.
+
 ## 0.7.37 - 2026-12-16
 
 - **Compose Word preview kit 1.0.3** (from locaith.ai): the header block on page 1 sits where it was measured even when an empty element precedes it (a minutes title showed 7.5 pt higher than in Word). The preview and the Word file now differ by at most 3.5 pt vertically on locaith.ai's 84 sample documents.

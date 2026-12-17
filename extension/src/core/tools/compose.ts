@@ -5,7 +5,8 @@
  * (cùng lời nhắc ND30, các người viết, các lượt kiểm, mô hình, cách chia trang, tệp Word) — model của phiên chỉ chuyển yêu cầu và báo lại,
  * không tự viết văn bản (hợp đồng: locaith-ai-v2/docs/COMPOSE-WORD-API.md).
  *
- * Quyền: soạn gửi nội dung tới locaith.ai và trừ 1 lượt Compose Word của tài khoản → luôn hỏi (trừ khi «cho phép trong phiên» hoặc bypass),
+ * Quyền: soạn gửi nội dung tới locaith.ai và tính vào hạn mức AI của gói (0.7.38: không trừ lượt Compose Word như trên website) → luôn hỏi
+ * (trừ khi «cho phép trong phiên» hoặc bypass),
  * chỉ sau khi người dùng đã đồng ý thông báo dữ liệu của Locaith. Xuất tệp ghi vào thư mục làm việc → xin quyền như mọi lần ghi tệp.
  */
 import { newId } from '../../shared/transcript';
@@ -47,14 +48,14 @@ function trimTurns(turns: ComposeTurn[]): ComposeTurn[] {
 function errorResult(err: unknown): { content: string; isError: true; summary: string } {
   if (err instanceof ComposeError) {
     const extra =
-      err.code === 'credit_exhausted'
-        ? ' Báo nguyên lời này cho người dùng (họ mua thêm lượt Compose Word trên locaith.ai). Đừng tự viết văn bản thay.'
+      err.code === 'quota' || err.code === 'credit_exhausted'
+        ? ' Báo nguyên lời này cho người dùng (hạn mức AI của gói Locaith đã hết: chờ làm mới hoặc nâng gói). Đừng thử lại. Đừng tự viết văn bản thay.'
         : err.code === 'unauthorized' || err.code === 'signed_out'
           ? ' Người dùng cần đăng nhập lại tài khoản Locaith.'
           : err.code === 'consent'
             ? ''
             : ' Có thể thử lại một lần; vẫn lỗi thì báo người dùng, đừng tự viết văn bản thay.';
-    return { content: `${err.message}${extra}`, isError: true, summary: err.code === 'credit_exhausted' ? 'hết lượt Compose Word' : 'lỗi' };
+    return { content: `${err.message}${extra}`, isError: true, summary: err.code === 'quota' || err.code === 'credit_exhausted' ? 'hết hạn mức gói' : 'lỗi' };
   }
   return { content: `Compose Word lỗi: ${err instanceof Error ? err.message : String(err)}`, isError: true, summary: 'lỗi' };
 }
@@ -92,7 +93,7 @@ export function createComposeTools(access: ComposeAccess): ToolDef[] {
       'If the engine needs missing information it asks a question instead of writing: relay that question to the user as is, then call again with their answer (the engine keeps the history). ' +
       'When a document comes back it is shown as an A4 page preview; tell the user in 1–3 sentences what was drafted and what is assumed or must be checked — never copy the text into the chat. ' +
       'To change the open document call again with revise=true and the requested change. For a Word or PDF file use locaith_compose_export. ' +
-      "Each finished document uses 1 Compose Word credit of the user's Locaith account. Not for social posts, ads, video scripts or short emails.",
+      "It counts against the AI allowance of the user's Locaith plan (the same allowance as the Locaith models), not Compose Word credits. Not for social posts, ads, video scripts or short emails.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -121,8 +122,8 @@ export function createComposeTools(access: ComposeAccess): ToolDef[] {
         title: input.revise ? 'Sửa văn bản bằng Compose Word của locaith.ai?' : 'Soạn văn bản bằng Compose Word của locaith.ai?',
         detail:
           `${editing}${what.length > 400 ? what.slice(0, 399) + '…' : what}\n\n` +
-          'Yêu cầu (và văn bản đang mở, nếu sửa) được gửi tới máy chủ Locaith để soạn đúng như trên locaith.ai. Mỗi văn bản soạn xong trừ 1 lượt Compose Word của tài khoản; ' +
-          'bộ soạn hỏi lại để thêm thông tin thì không trừ.',
+          'Yêu cầu (và văn bản đang mở, nếu sửa) được gửi tới máy chủ Locaith để soạn đúng như trên locaith.ai. Tính vào hạn mức AI của gói ' +
+          '(như khi dùng model Locaith), không trừ lượt Compose Word.',
         sessionKey: 'locaith_compose',
         sessionLabel: 'Cho phép Soạn văn bản (Compose Word) trong phiên này',
       };
@@ -197,7 +198,7 @@ export function createComposeTools(access: ComposeAccess): ToolDef[] {
     name: 'locaith_compose_export',
     description:
       'Save the document drafted with locaith_compose in this conversation as a Word (.docx, default) or PDF file in the workspace — the exact file the locaith.ai "Export" button gives ' +
-      '(the server measures the pages itself). Free (no Compose Word credit). Without `path` the file is named after the document title in the workspace root.',
+      '(the server measures the pages itself). Free (not counted against any allowance). Without `path` the file is named after the document title in the workspace root.',
     inputSchema: {
       type: 'object',
       properties: {

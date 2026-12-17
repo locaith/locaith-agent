@@ -119,6 +119,20 @@ describe('máy khách Compose Word', () => {
     expect(server.requests.length).toBe(n);
   });
 
+  it('(0.7.38) hết hạn mức AI của gói: 429 / 402 locaith_quota như cổng mô hình → quota, lời máy chủ nguyên văn, không tự thử lại', async () => {
+    const session = 'Bạn đã dùng hết hạn mức 5 giờ của gói Pro. Hạn mức làm mới sau 2 giờ 10 phút.';
+    const free = 'Tài khoản miễn phí đã dùng hết phần dùng thử. Mua gói tại https://locaith.ai/#upgrade.';
+    server
+      .reply({ status: 429, json: { error: { message: session, type: 'rate_limit_error', code: 'locaith_quota' } }, headers: { 'retry-after': '7800' } })
+      .reply({ status: 402, json: { error: { message: free, type: 'insufficient_quota', code: 'locaith_quota' } } });
+    const n = server.requests.length;
+    const a = (await composeStream(access(), { messages: [{ role: 'user', content: 'x' }] }).catch((e) => e)) as ComposeError;
+    const b = (await composeStream(access(), { messages: [{ role: 'user', content: 'x' }] }).catch((e) => e)) as ComposeError;
+    expect(a).toMatchObject({ code: 'quota', status: 429, message: session });
+    expect(b).toMatchObject({ code: 'quota', status: 402, message: free });
+    expect(server.requests.length).toBe(n + 2);
+  });
+
   it('luồng đứt giữa chừng: văn bản dở dang KHÔNG được đưa ra như văn bản hoàn chỉnh', async () => {
     const half = docStream().slice(0, 4); // artifact_start + 1 khúc, chưa có artifact_end / done
     server.reply({ sse: half });
@@ -215,10 +229,12 @@ describe('công cụ trong engine thật', () => {
     const sys = h.provider.requests[0]!.system;
     expect(sys).toContain('call `locaith_compose`');
     expect(h.provider.requests[0]!.tools.map((t) => t.name)).toContain('locaith_compose');
-    // xin phép: loại mạng, nêu lượt Compose Word, có «cho phép trong phiên»
+    // xin phép: loại mạng, nêu rõ tính vào hạn mức AI của gói (0.7.38: không trừ lượt Compose Word), có «cho phép trong phiên»
     const perm = h.permissionRequests.find((p) => p.tool === 'locaith_compose')!;
     expect(perm.kind).toBe('network');
-    expect(perm.detail).toContain('1 lượt Compose Word');
+    expect(perm.detail).toContain('hạn mức AI của gói');
+    expect(perm.detail).not.toContain('trừ 1 lượt');
+    expect(h.provider.requests[0]!.tools.find((t) => t.name === 'locaith_compose')!.description).not.toMatch(/uses 1 Compose Word credit/);
     expect(perm.canAllowSession).toBe(true);
     expect(perm.sessionLabel).toContain('Compose Word');
     // văn bản thành artifact xem trước; phiên nhớ văn bản để sửa / xuất
@@ -284,6 +300,14 @@ describe('công cụ trong engine thật', () => {
     const r = JSON.stringify(h2.provider.requests[1]!.messages.at(-1));
     expect(r).toContain('Bạn đã hết lượt Compose Word.');
     expect(r).toContain('Đừng tự viết văn bản thay');
+
+    // 0.7.38: hết hạn mức AI của gói (429 locaith_quota) → báo nguyên lời, không thử lại, không tự viết
+    server.reply({ status: 429, json: { error: { message: 'Bạn đã dùng hết hạn mức 5 giờ của gói Pro.', code: 'locaith_quota' } } });
+    const h3 = makeHarness([() => toolTurn([{ id: 'z', name: 'locaith_compose', input: { request: 'Soạn tờ trình' } }]), () => textTurn('ok')], { compose: access() });
+    await h3.run('soạn tờ trình');
+    const q = JSON.stringify(h3.provider.requests[1]!.messages.at(-1));
+    expect(q).toContain('Bạn đã dùng hết hạn mức 5 giờ của gói Pro.');
+    expect(q).toContain('Đừng thử lại');
   });
 
   it('xuất Word: ghi đúng tệp máy chủ trả vào thư mục làm việc, tên theo tiêu đề; chưa có văn bản thì từ chối', async () => {

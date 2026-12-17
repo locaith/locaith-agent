@@ -141,9 +141,15 @@ export async function httpError(res: Response): Promise<ComposeError> {
     case 401:
     case 403:
       return new ComposeError('unauthorized', s.message || 'Phiên đăng nhập Locaith không hợp lệ hoặc đã hết hạn. Hãy đăng nhập lại rồi thử lại.', res.status);
+    // (0.7.38) Soạn từ sản phẩm khác tính vào hạn mức AI của gói (5 giờ / tuần, như model Locaith), không trừ lượt Compose Word:
+    // hết hạn mức thì máy chủ trả đúng lỗi của cổng mô hình — 429 `locaith_quota` (chờ làm mới) hoặc 402 `locaith_quota` (hết phần
+    // dùng thử). Cả hai là 'quota': hiện nguyên lời máy chủ, không tự thử lại.
     case 402:
-      return new ComposeError(s.code === 'credit_exhausted' ? 'credit_exhausted' : 'quota', s.message || 'Tài khoản Locaith đã hết hạn mức cho việc này. Xem gói tại https://locaith.ai/#upgrade.', 402);
+      return new ComposeError(s.code === 'credit_exhausted' ? 'credit_exhausted' : 'quota', s.message || 'Tài khoản Locaith đã hết hạn mức AI của gói. Xem gói tại https://locaith.ai/#upgrade.', 402);
     case 429:
+      if (s.code === 'locaith_quota') {
+        return new ComposeError('quota', s.message || 'Đã hết hạn mức AI của gói Locaith trong lúc này. Chờ hạn mức làm mới hoặc nâng gói tại https://locaith.ai/#upgrade.', 429);
+      }
       return new ComposeError('rate_limited', s.message || 'Đang gửi yêu cầu quá nhanh. Đợi một chút rồi thử lại.', 429);
     default:
       return new ComposeError('http', s.message || `Máy chủ Compose Word trả lỗi ${res.status}. Thử lại sau ít phút.`, res.status);
@@ -296,7 +302,7 @@ export async function composeStream(access: ComposeAccess, req: ComposeRequest, 
   );
   if (failure) throw failure;
   if (!finished && !docDone && !reply.trim()) {
-    throw new ComposeError('incomplete', 'Kết nối tới Compose Word bị ngắt giữa chừng. Thử lại (văn bản chưa giao thì lượt Compose Word được hoàn lại).');
+    throw new ComposeError('incomplete', 'Kết nối tới Compose Word bị ngắt giữa chừng. Thử lại.');
   }
   // Văn bản chỉ được dùng khi đã đủ (`artifact_end`): phần dở dang của một luồng đứt không được đưa ra như văn bản hoàn chỉnh.
   return { html: docDone ? html : '', reply: reply.trim(), ...(docType ? { docType } : {}), ...(model ? { model } : {}) };

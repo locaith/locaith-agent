@@ -1,6 +1,6 @@
 # Locaith CLI — hướng dẫn sử dụng (0.4.15)
 
-> **Mới ở 0.4.15 — Soạn văn bản bằng Compose Word của locaith.ai.** Đã đăng nhập tài khoản Locaith thì có `locaith_compose` (soạn / sửa văn bản để in, gửi, ký: công văn, tờ trình, quyết định, hợp đồng, giấy đề nghị… — y hệt locaith.ai) và `locaith_compose_export` (lưu Word / PDF vào thư mục hiện tại). Mỗi văn bản soạn xong trừ 1 lượt Compose Word; cần `locaith consent --yes`; chế độ `-p` cho phép bằng `--allowedTools locaith_compose,locaith_compose_export`.
+> **Mới ở 0.4.15 — Soạn văn bản bằng Compose Word của locaith.ai.** Đã đăng nhập tài khoản Locaith thì có `locaith_compose` (soạn / sửa văn bản để in, gửi, ký: công văn, tờ trình, quyết định, hợp đồng, giấy đề nghị… — y hệt locaith.ai) và `locaith_compose_export` (lưu Word / PDF vào thư mục hiện tại). Tính vào hạn mức AI của gói như các model Locaith (từ 0.4.19 không trừ lượt Compose Word); cần `locaith consent --yes`; chế độ `-p` cho phép bằng `--allowedTools locaith_compose,locaith_compose_export`.
 
 Trợ lý lập trình Locaith ngay trong terminal. **Cùng lõi** với extension VS Code: cùng engine, công cụ, kỹ năng, hooks, checkpoints/rewind,
 tác vụ nền, MCP, luật quyền, nén ngữ cảnh. Model chạy ở cổng Locaith (`locaith-v5.1-flash`, `locaith-v5.1-si` — mới từ 16/12/2026; lựa chọn `locaith-v5-*` đã lưu tự chuyển sang bản cùng bậc) hoặc khoá hãng khác của bạn
