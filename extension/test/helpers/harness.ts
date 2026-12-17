@@ -9,7 +9,7 @@ import { NodeToolHost } from '../../src/core/host/nodeHost';
 import { builtinSkills } from '../../src/core/skills/builtin';
 import { SkillRegistry } from '../../src/core/skills/registry';
 import { createToolRegistry, type ToolRegistryOptions } from '../../src/core/tools';
-import { userText, type ContentBlock, type LLMProvider } from '../../src/core/types';
+import { userText, type ContentBlock, type ImageBlock, type LLMProvider } from '../../src/core/types';
 import type { PermissionRequest, UiEvent } from '../../src/shared/protocol';
 import { FakeProvider, type Step } from './fakeProvider';
 
@@ -32,7 +32,8 @@ export interface Harness {
   events: UiEvent[];
   permissionRequests: PermissionRequest[];
   skills: SkillRegistry;
-  run(text: string, signal?: AbortSignal): ReturnType<AgentEngine['run']>;
+  /** `images`: ảnh người dùng đính kèm vào lượt này (như dán ảnh vào ô chat). */
+  run(text: string, signal?: AbortSignal, images?: ImageBlock[]): ReturnType<AgentEngine['run']>;
 }
 
 export interface HarnessOptions {
@@ -111,8 +112,8 @@ export function makeHarness(script: Step[], opts: HarnessOptions = {}): Harness 
     events,
     permissionRequests,
     skills,
-    run(text, signal = new AbortController().signal) {
-      const content: ContentBlock[] = userText(text).content;
+    run(text, signal = new AbortController().signal, images = []) {
+      const content: ContentBlock[] = [...userText(text).content, ...images];
       return engine.run({ session, content, signal });
     },
   };

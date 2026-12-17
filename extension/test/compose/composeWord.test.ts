@@ -94,6 +94,25 @@ describe('máy khách Compose Word', () => {
     expect(r).toMatchObject({ html: '<article class="nd30-doc">Tờ trình</article>', docType: 'to_trinh', reply: '' });
   });
 
+  it('(0.7.40) artifact_final thay văn bản đã phát bằng bản hoàn chỉnh máy chủ lưu (đã sửa đầu văn bản, đã đặt logo)', async () => {
+    const fixed = DOC.replace('<header>', '<div class="nd30-logo-banner"><img src="data:image/png;base64,iVBORw0KGgo=" alt="Logo"></div><header>');
+    server.reply({
+      sse: [
+        { event: 'artifact_start', data: { kind: 'compose', doc_type: 'cong_van' } },
+        { event: 'artifact_chunk', data: { html: DOC.slice(0, 120) } },
+        { event: 'artifact_chunk', data: { html: DOC.slice(120) } },
+        { event: 'artifact_final', data: { html: fixed } },
+        { event: 'artifact_end', data: {} },
+        { event: 'done', data: { reason: 'stop', mode: 'compose', doc_type: 'cong_van' } },
+      ],
+    });
+    const r = await composeStream(access(), { messages: [{ role: 'user', content: 'x' }] });
+    expect(r.html).toBe(fixed);
+    // không có artifact_start (đường khác của máy chủ) vẫn nhận văn bản hoàn chỉnh
+    server.reply({ sse: [{ event: 'artifact_final', data: { html: fixed } }, { event: 'done', data: { reason: 'stop' } }] });
+    expect((await composeStream(access(), { messages: [{ role: 'user', content: 'x' }] })).html).toBe(fixed);
+  });
+
   it('bộ máy hỏi lại (không artifact_*): html rỗng, câu hỏi nằm ở reply', async () => {
     server.reply({ sse: [{ event: 'token', data: { text: 'Anh cho em xin tên công ty và người ký nhé?' } }, { event: 'done', data: { reason: 'stop', mode: 'compose' } }] });
     const r = await composeStream(access(), { messages: [{ role: 'user', content: 'Soạn công văn' }] });
@@ -308,6 +327,67 @@ describe('công cụ trong engine thật', () => {
     const q = JSON.stringify(h3.provider.requests[1]!.messages.at(-1));
     expect(q).toContain('Bạn đã dùng hết hạn mức 5 giờ của gói Pro.');
     expect(q).toContain('Đừng thử lại');
+  });
+
+  it('(0.7.40) logo của đơn vị: ảnh đi kèm trong images (data URL), lời yêu cầu nói rõ là logo, xin phép nêu tệp; ảnh giả / ngoài workspace thì không gửi gì', async () => {
+    // PNG 1×1 thật (chữ ký + IHDR) — máy chủ thu nhỏ và đặt đúng chỗ; ở đây chỉ cần đúng dạng gửi đi
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89]);
+    server.reply({ sse: docStream() });
+    const h = makeHarness(
+      [() => toolTurn([{ id: 'l1', name: 'locaith_compose', input: { request: 'Soạn báo giá dịch vụ thiết kế website, có logo công ty', logo: 'assets/logo.png' } }]), () => textTurn('Đã soạn.')],
+      { compose: access() },
+    );
+    fs.mkdirSync(path.join(h.dir, 'assets'));
+    fs.writeFileSync(path.join(h.dir, 'assets', 'logo.png'), png);
+    await h.run('soạn báo giá có logo');
+    const req = server.requests.at(-1)!;
+    expect(req.path).toBe('/api/compose/v1/stream');
+    expect(req.json.images).toEqual([`data:image/png;base64,${png.toString('base64')}`]);
+    const sent = String(req.json.messages.at(-1).content);
+    expect(sent.startsWith('Soạn báo giá dịch vụ thiết kế website, có logo công ty')).toBe(true);
+    expect(sent).toContain('«logo.png» là logo của đơn vị');
+    const perm = h.permissionRequests.find((p) => p.tool === 'locaith_compose')!;
+    expect(perm.detail).toContain('Kèm ảnh logo: assets/logo.png');
+    expect(perm.canAllowSession).toBe(true);
+    expect(h.session.compose!.html).toBe(DOC);
+
+    // không có logo: không gửi trường images (như trước)
+    server.reply({ sse: docStream() });
+    const h0 = makeHarness([() => toolTurn([{ id: 'l0', name: 'locaith_compose', input: { request: 'Soạn công văn' } }]), () => textTurn('ok')], { compose: access() });
+    await h0.run('soạn công văn');
+    expect('images' in server.requests.at(-1)!.json).toBe(false);
+
+    // đuôi .png nhưng không phải ảnh; ảnh nằm ngoài workspace → hỏi riêng (không «cho phép trong phiên»), đọc ra hỏng → không gửi gì
+    const fake = path.join(h.dir, 'assets', 'fake.png');
+    fs.writeFileSync(fake, 'không phải ảnh');
+    const n = server.requests.length;
+    const h2 = makeHarness([() => toolTurn([{ id: 'l2', name: 'locaith_compose', input: { request: 'Soạn báo giá', logo: fake } }]), () => textTurn('ok')], { compose: access() });
+    await h2.run('soạn báo giá');
+    expect(server.requests.length).toBe(n);
+    const p2 = h2.permissionRequests.find((p) => p.tool === 'locaith_compose')!;
+    expect(p2.canAllowSession).toBe(false);
+    expect(p2.detail).toContain('Kèm ảnh logo:');
+    expect(JSON.stringify(h2.provider.requests[1]!.messages.at(-1))).toContain('không phải ảnh image/png thật');
+
+    // logo: "attached" = ảnh người dùng dán vào ô chat (lượt hiện tại); chưa gửi ảnh nào thì báo, không gửi gì
+    server.reply({ sse: docStream() });
+    const h4 = makeHarness([() => toolTurn([{ id: 'l4', name: 'locaith_compose', input: { request: 'Soạn báo giá, dùng logo này', logo: 'attached' } }]), () => textTurn('ok')], { compose: access() });
+    await h4.run('soạn báo giá có logo này', undefined, [{ type: 'image', mediaType: 'image/png', data: png.toString('base64') }]);
+    const r4 = server.requests.at(-1)!;
+    expect(r4.json.images).toEqual([`data:image/png;base64,${png.toString('base64')}`]);
+    expect(String(r4.json.messages.at(-1).content)).toContain('(Ảnh đính kèm là logo của đơn vị');
+    expect(h4.permissionRequests.find((p) => p.tool === 'locaith_compose')!.detail).toContain('ảnh đã đính kèm trong cuộc trò chuyện');
+    const n5 = server.requests.length;
+    const h5 = makeHarness([() => toolTurn([{ id: 'l5', name: 'locaith_compose', input: { request: 'Soạn báo giá', logo: 'attached' } }]), () => textTurn('ok')], { compose: access() });
+    await h5.run('soạn báo giá có logo');
+    expect(server.requests.length).toBe(n5);
+    expect(JSON.stringify(h5.provider.requests[1]!.messages.at(-1))).toContain('chưa đính kèm ảnh nào');
+
+    // sai loại tệp: chặn ngay từ kiểm tra đầu vào
+    const h3 = makeHarness([() => toolTurn([{ id: 'l3', name: 'locaith_compose', input: { request: 'Soạn báo giá', logo: 'logo.pdf' } }]), () => textTurn('ok')], { compose: access() });
+    await h3.run('soạn báo giá');
+    expect(server.requests.length).toBe(n5);
+    expect(JSON.stringify(h3.provider.requests[1]!.messages.at(-1))).toContain('đường dẫn ảnh PNG, JPEG, GIF, WebP');
   });
 
   it('xuất Word: ghi đúng tệp máy chủ trả vào thư mục làm việc, tên theo tiêu đề; chưa có văn bản thì từ chối', async () => {

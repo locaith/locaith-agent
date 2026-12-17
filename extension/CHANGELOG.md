@@ -1,6 +1,17 @@
 # Changelog
 
 
+## 0.7.40 - 2026-12-17
+
+- **Your organisation's logo on Compose Word documents.** Paste the logo into the chat (or point to the image file) and ask for it: `locaith_compose` sends the image with the request and Locaith's engine places it where Decree 30 puts it — above the issuing organisation's name, or as a logo line at the top of quotations and business letters. Asking to remove it works too. The permission prompt names the image that will be sent; an image outside the workspace is always asked separately.
+- **Compose Word preview kit 1.0.5** (from locaith.ai): the logo line (at most 60 × 22 mm, centred), and pictures never wider than the text.
+- **Fix:** the preview and the Word / PDF file now use the finished document exactly as locaith.ai stores it. Since 17/12 10:13 the server sends a final corrected version after streaming (repeated page head removed, «Kính gửi» centred, the logo placed); 0.7.34–0.7.39 kept the streamed draft instead.
+- On the server side (nothing to install): revising a document that has a logo no longer cuts it short, a rewritten document keeps its logo, signature and stamp, and a logo in an attached Word file's page header or first table is picked up.
+
+## locaith-cli 0.4.21 - 2026-12-17 (PyPI)
+
+- Logo on Compose Word documents (`/paste` the logo image or give its path) and preview kit 1.0.5, as in VS Code 0.7.40. `pip install -U locaith-cli`.
+
 ## 0.7.39 - 2026-12-17
 
 - **Compose Word preview kit 1.0.4** (from locaith.ai): the right margin is 20 mm instead of 15 mm (margins 20 / 20 / 30 / 20 mm top, bottom, left, right — Decree 30 allows 15–20 mm on the right), so the text is 160 mm wide on the A4 preview, in the Word file and in the PDF, as a customer asked.

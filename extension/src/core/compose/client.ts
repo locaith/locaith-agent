@@ -76,6 +76,8 @@ export interface ComposeRequest {
   /** Văn bản đang mở (khi SỬA); null = soạn mới. */
   current_artifact_html?: string | null;
   web_search?: boolean;
+  /** (0.7.40) Ảnh đính kèm dạng data URL — logo của đơn vị: máy chủ tự đặt khi lời yêu cầu nói đó là logo (kit 1.0.5). */
+  images?: string[];
   store_transcript?: boolean;
 }
 
@@ -239,6 +241,7 @@ export async function composeStream(access: ComposeAccess, req: ComposeRequest, 
     messages: req.messages,
     current_artifact_html: req.current_artifact_html ?? null,
     ...(req.web_search === undefined ? {} : { web_search: req.web_search }),
+    ...(req.images?.length ? { images: req.images } : {}),
     store_transcript: req.store_transcript ?? false,
   });
   let res: Response;
@@ -275,6 +278,15 @@ export async function composeStream(access: ComposeAccess, req: ComposeRequest, 
           return;
         case 'artifact_chunk':
           if (inDoc) html += str(d.html);
+          return;
+        case 'artifact_final':
+          // (0.7.40) Văn bản HOÀN CHỈNH đúng như máy chủ lưu, thay cho phần đã phát: các lượt sửa sau khi viết (đầu văn bản lặp,
+          // «Kính gửi», Quốc hiệu…) và logo đặt bằng mã chỉ có ở đây. Thiếu nó thì xem trước / Word ra bản chưa sửa, không logo.
+          if (str(d.html)) {
+            html = str(d.html);
+            inDoc = false;
+            docDone = true;
+          }
           return;
         case 'artifact_end':
           inDoc = false;
