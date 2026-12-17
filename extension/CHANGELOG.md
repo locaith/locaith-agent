@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.7.39 - 2026-12-17
+
+- **Compose Word preview kit 1.0.4** (from locaith.ai): the right margin is 20 mm instead of 15 mm (margins 20 / 20 / 30 / 20 mm top, bottom, left, right — Decree 30 allows 15–20 mm on the right), so the text is 160 mm wide on the A4 preview, in the Word file and in the PDF, as a customer asked.
+- On the server side (nothing to install): in the Word file the closing paragraph stays on the same page as the signature block, and a heading no longer sits alone at the bottom of a page.
+
+## locaith-cli 0.4.20 - 2026-12-17 (PyPI)
+
+- Compose Word preview kit 1.0.4, as in VS Code 0.7.39. `pip install -U locaith-cli`.
+
 ## 0.7.38 - 2026-12-17
 
 - **Compose Word no longer uses Compose Word credits.** A document drafted with `locaith_compose` in VS Code or the CLI now counts against your Locaith plan's AI allowance — the same 5-hour and weekly allowance as the Locaith models — instead of the per-document credits of the locaith.ai website. On the server side this already applies to every version since 0.7.34: an account whose Compose Word credits were used up can draft again right away.
