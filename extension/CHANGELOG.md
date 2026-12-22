@@ -1,6 +1,18 @@
 # Changelog
 
 
+## 0.7.41 - 2026-12-22
+
+- **Claude Opus 5.6 and Claude Sonnet 5.6; Claude Opus 5.6 is the new default Claude model.** Both are in the built-in Claude list (1M-token context, 128K output, reasoning, images), at the same prices as the 5.5 models: $4 / $20 per million input / output tokens for Opus, $2 / $10 for Sonnet. The default is used when you have not picked a Claude model; a model you picked stays. Claude Opus 5.5 and Claude Sonnet 5.5 stay in the list.
+- **Thinking stays on with the 5.6 models**, as with Claude Opus 5.5: with Thinking set to Off the extension sends low effort and no thinking setting (the 5.6 models reject `disabled`, `between_tools` and thinking budgets), and it always sends the effort you chose, because their own default is medium.
+- **A response that breaks its schema is discarded.** The 5.6 models can stop with `schema_enforcement_failed` when their output never matched a required schema (structured outputs or strict tools, which the extension's own requests do not use today). Anthropic says to discard such a response: the turn now ends with a clear error and none of its tool calls run, where before it counted as a normal end of turn. Retry sends it again.
+- Claude Opus 5.6 needs 30-day data retention: on an Anthropic organisation with zero data retention it returns an error unless Anthropic has enabled it there. Use Claude Opus 5.5 in that case.
+- The examples in the settings (`locaithAgent.defaultModel`, `locaithAgent.agent.verifyModel`) and in `locaith help` now name `claude-sonnet-5-6`.
+
+## locaith-cli 0.4.22 - 2026-12-22 (PyPI)
+
+- Claude Opus 5.6 (the new default Claude model) and Claude Sonnet 5.6, and the `schema_enforcement_failed` fix, as in VS Code 0.7.41. `pip install -U locaith-cli`.
+
 ## 0.7.40 - 2026-12-17
 
 - **Your organisation's logo on Compose Word documents.** Paste the logo into the chat (or point to the image file) and ask for it: `locaith_compose` sends the image with the request and Locaith's engine places it where Decree 30 puts it — above the issuing organisation's name, or as a logo line at the top of quotations and business letters. Asking to remove it works too. The permission prompt names the image that will be sent; an image outside the workspace is always asked separately.

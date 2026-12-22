@@ -88,6 +88,22 @@ describe('thinkingStyleOf / buildThinkingParams', () => {
     expect(buildThinkingParams('claude-sonnet-5-5', 'off', true, 8000)).toMatchObject({ thinking: { type: 'between_tools' }, effort: 'low' });
   });
 
+  it('(0.7.41) opus-5-6 / sonnet-5-6: luôn bật — không bao giờ disabled / between_tools / budget_tokens; effort luôn gửi tường minh', () => {
+    for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6', 'CLAUDE-SONNET-5-6']) {
+      expect(thinkingStyleOf(id)).toBe('always-on');
+      // tắt suy luận = bỏ `thinking` + effort low (model 5.6 trả 400 cho disabled, between_tools, budget_tokens)
+      expect(buildThinkingParams(id, 'off', true, 8000)).toEqual({ effort: 'low', interleavedBeta: false });
+      expect(buildThinkingParams(id, 'high', true, 8000)).toEqual({ thinking: { type: 'adaptive', display: 'summarized' }, effort: 'high', interleavedBeta: false });
+      // effort mặc định của 5.6 là medium (5.5 là high): luôn gửi mức người dùng chọn, không dựa vào mặc định của model
+      expect(buildThinkingParams(id, 'medium', false, 8000)).toEqual({ thinking: { type: 'adaptive' }, effort: 'medium', interleavedBeta: false });
+      // max_tokens nhỏ vẫn không bao giờ rơi về budget_tokens
+      expect(buildThinkingParams(id, 'low', false, 1000).thinking).toEqual({ type: 'adaptive' });
+    }
+    // 5.5 giữ nguyên hành vi cũ
+    expect(thinkingStyleOf('claude-opus-5-5')).toBe('always-on');
+    expect(thinkingStyleOf('claude-sonnet-5-5')).toBe('sonnet-5-5');
+  });
+
   it('haiku-5-5 / opus-5: tắt = disabled', () => {
     expect(buildThinkingParams('claude-haiku-5-5', 'off', false, 8000).thinking).toEqual({ type: 'disabled' });
     expect(buildThinkingParams('claude-opus-5', 'off', false, 8000).thinking).toEqual({ type: 'disabled' });
@@ -187,6 +203,25 @@ describe('stream — yêu cầu gửi đi', () => {
     expect(server.lastRequest.json.thinking).toEqual({ type: 'between_tools' });
   });
 
+  it('(0.7.41) sonnet-5-6 / opus-5-6 tắt suy luận → không gửi `thinking`, chỉ effort low; không ép tool_choice, không temperature/top_p/top_k', async () => {
+    for (const model of ['claude-sonnet-5-6', 'claude-opus-5-6']) {
+      server.reply({ sse: okStream(textBlock(0, 'ok')) });
+      await run(provider(), req({ model, tools: [searchTool], thinking: { level: 'off', summaries: false } }));
+      const body = server.lastRequest.json;
+      expect(body.model).toBe(model);
+      expect(body).not.toHaveProperty('thinking');
+      expect(body.output_config).toEqual({ effort: 'low' });
+      expect(body).not.toHaveProperty('tool_choice'); // any / tool → 400 trên 5.6
+      for (const k of ['temperature', 'top_p', 'top_k']) expect(body).not.toHaveProperty(k);
+    }
+  });
+
+  it('(0.7.41) opus-5-6 bật suy luận → adaptive + display + effort đúng mức đã chọn', async () => {
+    server.reply({ sse: okStream(textBlock(0, 'ok')) });
+    await run(provider(), req({ model: 'claude-opus-5-6', thinking: { level: 'medium', summaries: true } }));
+    expect(server.lastRequest.json).toMatchObject({ model: 'claude-opus-5-6', thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' } });
+  });
+
   it('công cụ: input_schema + eager_input_streaming chỉ khi eagerInput', async () => {
     server.reply({ sse: okStream(textBlock(0, 'ok')) });
     await run(provider(), req({ tools: [searchTool, { ...searchTool, name: 'write_file', eagerInput: true }] }));
@@ -277,6 +312,27 @@ describe('stream — công cụ', () => {
     server.reply({ sse: [msgStart(), ...textBlock(0, 'x'), msgDelta(raw), msgStop()] });
     const { done } = await run(provider(), req());
     expect(done.stopReason).toBe(mapped);
+  });
+
+  // (0.7.41) Opus 5.6 / Sonnet 5.6: đầu ra không khớp lược đồ → HTTP 200 với stop_reason `schema_enforcement_failed`. Phải bỏ phản hồi, không chạy công cụ nào.
+  it('stop_reason schema_enforcement_failed (có lệnh gọi công cụ ĐẦY ĐỦ) → ProviderError rõ ràng, KHÔNG có done, không tự gửi lại', async () => {
+    server.reply({
+      sse: [msgStart(), ...textBlock(0, 'Tìm giúp bạn.'), ...toolBlock(1, 'toolu_s', 'web_search', '{"query":"giá vàng"}'), msgDelta('schema_enforcement_failed'), msgStop()],
+    });
+    const events: ProviderEvent[] = [];
+    const err: any = await (async () => {
+      for await (const e of provider().stream(req({ model: 'claude-opus-5-6', tools: [searchTool] }))) events.push(e);
+    })().catch((e) => e);
+    expect(err).toMatchObject({ name: 'ProviderError', kind: 'unknown', retryable: false, providerId: 'anthropic' });
+    expect(err.message).toContain('schema_enforcement_failed');
+    expect(events.some((e) => e.type === 'done')).toBe(false); // không có tin nhắn nào để engine lưu hay chạy công cụ
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('stop_reason schema_enforcement_failed với nội dung rỗng → cùng lỗi, không tự gửi lại', async () => {
+    server.reply({ sse: [msgStart(), msgDelta('schema_enforcement_failed'), msgStop()] });
+    await expect(run(provider(), req({ model: 'claude-sonnet-5-6' }))).rejects.toMatchObject({ kind: 'unknown', retryable: false });
+    expect(server.requests).toHaveLength(1);
   });
 });
 
@@ -536,6 +592,17 @@ describe('complete / fetchModels / ping', () => {
     const body = server.lastRequest.json;
     expect(body).not.toHaveProperty('thinking');
     expect(body.output_config).toEqual({ effort: 'low' });
+  });
+
+  it('(0.7.41) complete với opus-5-6 / sonnet-5-6: effort low, không có thinking (không disabled / between_tools)', async () => {
+    for (const model of ['claude-opus-5-6', 'claude-sonnet-5-6']) {
+      server.reply({ json: { id: 'm', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } });
+      await provider().complete({ model, system: 's', prompt: 'p', maxOutputTokens: 50 });
+      const body = server.lastRequest.json;
+      expect(body.model).toBe(model);
+      expect(body).not.toHaveProperty('thinking');
+      expect(body.output_config).toEqual({ effort: 'low' });
+    }
   });
 
   it('complete: hết thời gian chờ → ProviderError timeout', async () => {

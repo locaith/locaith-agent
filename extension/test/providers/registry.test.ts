@@ -6,6 +6,7 @@ import { OpenAIChatProvider } from '../../src/core/providers/openaiChat';
 import { OpenAIResponsesProvider } from '../../src/core/providers/openaiResponses';
 import { BUILTIN_PRESETS, CUSTOM_PRESETS } from '../../src/core/providers/presets';
 import { ProviderRegistry, createProvider, type ProviderRegistryOptions } from '../../src/core/providers/registry';
+import { ModelPool } from '../../src/core/orchestration/pool';
 import { MockServer } from '../helpers/mockServer';
 import { req, run, TEST_KEY } from './util';
 
@@ -49,9 +50,22 @@ describe('presets', () => {
     }
   });
 
-  it('mặc định theo tài liệu: opus-5-5, gemini-3.8-flash, grok-4.7, deepseek-flash', () => {
+  it('mặc định theo tài liệu: opus-5-6, gemini-3.8-flash, grok-4.7, deepseek-flash', () => {
     const def = Object.fromEntries(BUILTIN_PRESETS.map((p) => [p.id, p.defaultModel]));
-    expect(def).toMatchObject({ anthropic: 'claude-opus-5-5', gemini: 'gemini-3.8-flash', xai: 'grok-4.7', deepseek: 'deepseek-flash' });
+    expect(def).toMatchObject({ anthropic: 'claude-opus-5-6', gemini: 'gemini-3.8-flash', xai: 'grok-4.7', deepseek: 'deepseek-flash' });
+  });
+
+  it('(0.7.41) Claude: Opus 5.6 + Sonnet 5.6 trong danh sách dự phòng (1M ngữ cảnh, 128K đầu ra), 5.5 vẫn còn; bậc balanced chọn Sonnet 5.6', () => {
+    const a = BUILTIN_PRESETS.find((p) => p.id === 'anthropic')!;
+    const by = Object.fromEntries(a.fallbackModels.map((m) => [m.id, m]));
+    expect(by['claude-opus-5-6']).toMatchObject({ label: 'Claude Opus 5.6', tier: 'top', contextWindow: 1_000_000, maxOutputTokens: 128_000, reasoning: true, vision: true });
+    expect(by['claude-sonnet-5-6']).toMatchObject({ label: 'Claude Sonnet 5.6', tier: 'balanced', contextWindow: 1_000_000, maxOutputTokens: 128_000, reasoning: true, vision: true });
+    for (const id of ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']) expect(by[id]).toBeDefined();
+    // Bộ chọn theo bậc (Auto, agent con) lấy model ĐẦU TIÊN của bậc: bản 5.6 phải đứng trước bản 5.5 cùng dòng.
+    const ids = a.fallbackModels.map((m) => m.id);
+    expect(ids.indexOf('claude-opus-5-6')).toBeLessThan(ids.indexOf('claude-opus-5-5'));
+    expect(ids.indexOf('claude-sonnet-5-6')).toBeLessThan(ids.indexOf('claude-sonnet-5-5'));
+    expect(new ModelPool({} as never).pickModel(a.fallbackModels, 'balanced')?.model.id).toBe('claude-sonnet-5-6');
   });
 
   it('mẫu API tuỳ chỉnh: Ollama/LM Studio không cần khoá', () => {
@@ -130,7 +144,7 @@ describe('ProviderRegistry — mô tả nhà cung cấp', () => {
 
   it('defaultModel: dựng sẵn theo preset, tuỳ chỉnh lấy model ghim đầu tiên', () => {
     const r = reg({ custom: [{ id: 'ollama', label: 'O', baseUrl: 'http://x', models: ['llama3.2'] }, { id: 'rong', label: 'R', baseUrl: 'http://y' }] });
-    expect(r.defaultModel('anthropic')).toBe('claude-opus-5-5');
+    expect(r.defaultModel('anthropic')).toBe('claude-opus-5-6');
     expect(r.defaultModel('ollama')).toBe('llama3.2');
     expect(r.defaultModel('rong')).toBe('');
     expect(r.defaultModel('khong-co')).toBe('');

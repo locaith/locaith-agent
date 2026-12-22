@@ -151,7 +151,7 @@ Thêm nhanh (trong terminal có trình hướng dẫn; trong phiên gõ /provide
   locaith provider add my-llm --url https://llm.example.com/v1 --key-env MY_LLM_KEY     API riêng
   locaith provider key anthropic             lưu/đổi khoá của một hãng (ô ẩn, hoặc --key-stdin / --key-env TÊN; --remove để xoá)
   locaith provider list | test [id] | remove <id>
-Dùng: locaith --model openrouter:anthropic/claude-sonnet-5-5 · /model để chọn từ danh sách · "model": "id:tên-model" trong settings.json
+Dùng: locaith --model openrouter:anthropic/claude-sonnet-5-6 · /model để chọn từ danh sách · "model": "id:tên-model" trong settings.json
 Khoá:
   • Biến môi trường luôn thắng khoá đã lưu: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY (hoặc GOOGLE_API_KEY), DEEPSEEK_API_KEY, XAI_API_KEY và <ID>_API_KEY cho API tuỳ chỉnh (OPENROUTER_API_KEY…).
   • Khoá đã lưu nằm ở ~/.locaith/provider-keys.json (quyền 600) và GẮN với địa chỉ lúc lưu: đổi địa chỉ thì khoá ngừng được gửi đi (chống đổi địa chỉ để hứng khoá) — lưu lại bằng \`locaith provider key <id>\`.
@@ -265,7 +265,7 @@ Add quickly (a wizard in the terminal; type /provider inside a session):
   locaith provider add my-llm --url https://llm.example.com/v1 --key-env MY_LLM_KEY     your own API
   locaith provider key anthropic             store/replace a vendor's key (hidden prompt, or --key-stdin / --key-env NAME; --remove deletes it)
   locaith provider list | test [id] | remove <id>
-Use: locaith --model openrouter:anthropic/claude-sonnet-5-5 · /model to pick from the list · "model": "id:model-name" in settings.json
+Use: locaith --model openrouter:anthropic/claude-sonnet-5-6 · /model to pick from the list · "model": "id:model-name" in settings.json
 Keys:
   • An environment variable always beats a saved key: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY (or GOOGLE_API_KEY), DEEPSEEK_API_KEY, XAI_API_KEY and <ID>_API_KEY for custom APIs (OPENROUTER_API_KEY…).
   • A saved key lives in ~/.locaith/provider-keys.json (mode 600) and is BOUND to the address it was saved for: if the address changes the key stops being sent (stops address-swap key theft) — save it again with \`locaith provider key <id>\`.

@@ -52,7 +52,7 @@ const INTERLEAVED_BETA = 'interleaved-thinking-2025-05-14';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type ThinkingStyle =
-  /** Luôn bật (fable/mythos 5.x, opus-5-5): bỏ `thinking` hoặc `adaptive`; không bao giờ disabled/budget. */
+  /** Luôn bật (fable/mythos 5.x, opus-5-5, opus-5-6, sonnet-5-6): bỏ `thinking` hoặc `adaptive`; không bao giờ disabled/between_tools/budget. */
   | 'always-on'
   /** sonnet-5-5: adaptive; muốn tắt dùng `between_tools`. */
   | 'sonnet-5-5'
@@ -64,6 +64,9 @@ export type ThinkingStyle =
 export function thinkingStyleOf(modelId: string): ThinkingStyle {
   const id = modelId.toLowerCase();
   if (/^claude-(fable|mythos)-/.test(id)) return 'always-on';
+  // (0.7.41) Opus 5.6 và Sonnet 5.6: suy luận không tắt được — `disabled`, `between_tools`, `budget_tokens` đều trả 400; effort mặc định 'medium'.
+  // Ghi rõ ở đây (không trông vào nhánh «id lạ» cuối hàm) để Sonnet 5.6 không bao giờ đi đường `between_tools` của Sonnet 5.5.
+  if (/^claude-(?:opus|sonnet)-5-6(?:$|-)/.test(id)) return 'always-on';
   if (/^claude-opus-5-5(?:$|-)/.test(id)) return 'always-on';
   if (/^claude-sonnet-5-5(?:$|-)/.test(id)) return 'sonnet-5-5';
   if (/^claude-haiku-5-5(?:$|-)/.test(id)) return 'adaptive';
@@ -670,6 +673,16 @@ export class AnthropicProvider implements LLMProvider {
     if (req.signal.aborted) throw abortedError(this.id);
     if (!sawStop && !stopReason) {
       throw new ProviderError('Luồng phản hồi của Anthropic bị ngắt giữa chừng.', { kind: 'network', providerId: this.id, retryable: true });
+    }
+    // (0.7.41) Opus 5.6 / Sonnet 5.6: với structured outputs hoặc công cụ `strict`, đầu ra không khớp lược đồ thì luồng vẫn kết thúc bình thường (HTTP 200)
+    // với stop_reason `schema_enforcement_failed`. Anthropic: BỎ phản hồi đó (nội dung có thể rỗng, JSON đối số có thể cụt) và KHÔNG chạy lệnh gọi công cụ nào
+    // trong đó. Ném lỗi thay vì trả `done` (trước đây rơi về 'end_turn' và engine vẫn chạy công cụ): engine không lưu tin nhắn này, không chạy công cụ, báo lỗi
+    // rõ; người dùng bấm Thử lại (gửi lại có thể thành công). Không tự thử lại: mỗi lần gửi đều tính tiền, và thường đã có nội dung hiện ra rồi.
+    if (stopReason === 'schema_enforcement_failed') {
+      throw new ProviderError(
+        'Model dừng với «schema_enforcement_failed» (đầu ra không khớp lược đồ): đã bỏ phản hồi này và không chạy công cụ nào trong đó. Hãy thử lại.',
+        { kind: 'unknown', providerId: this.id, retryable: false, details: 'stop_reason=schema_enforcement_failed' },
+      );
     }
 
     const content: ContentBlock[] = [];

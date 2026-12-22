@@ -51,11 +51,14 @@ export const BUILTIN_PRESETS: ProviderPreset[] = [
     envKeys: ['ANTHROPIC_API_KEY'],
     keyUrl: 'https://console.anthropic.com/settings/keys',
     requiresKey: true,
-    defaultModel: 'claude-opus-5-5',
+    // (0.7.41) Opus 5.6 / Sonnet 5.6 thay 5.5 làm mặc định (cùng giá, 1M ngữ cảnh, 128K đầu ra). Các model 5.5 vẫn được phục vụ nên vẫn nằm trong danh sách.
+    defaultModel: 'claude-opus-5-6',
     fastModelHint: [/haiku/i],
     fallbackModels: [
       { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', tier: 'top', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', tier: 'balanced', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tier: 'balanced', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
       { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', tier: 'fast', contextWindow: M, maxOutputTokens: 128_000, reasoning: true, vision: true },
     ],

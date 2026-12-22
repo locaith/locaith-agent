@@ -52,7 +52,7 @@ describe('chọn nhà cung cấp', () => {
   it('BYOK: ANTHROPIC_API_KEY → anthropic và model mặc định của hãng', async () => {
     const r = await rt({ ANTHROPIC_API_KEY: 'sk-ant-test-1234567890' });
     expect(r.status().provider).toBe('anthropic');
-    expect(r.status().model).toBe('claude-opus-5-5');
+    expect(r.status().model).toBe('claude-opus-5-6');
     expect(r.status().context.window).toBe(1_000_000);
     await r.dispose();
   });

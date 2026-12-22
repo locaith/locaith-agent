@@ -129,7 +129,7 @@ Rồi mở `edge://extensions` (Chrome: `chrome://extensions`) → bật **Chế
 
 | Nhà cung cấp | Mặc định | Ghi chú |
 | --- | --- | --- |
-| Claude (Anthropic) | `claude-opus-5-5` | Suy luận thích ứng, stream mã dài |
+| Claude (Anthropic) | `claude-opus-5-6` | Suy luận thích ứng, stream mã dài |
 | ChatGPT (OpenAI) | `gpt-6.1-sol` | Responses API (GPT-6 không còn gọi công cụ qua Chat Completions) |
 | Gemini (Google) | `gemini-3.8-flash` | `generateContent`; Interactions API chưa hỗ trợ |
 | DeepSeek | `deepseek-flash` | Bật/tắt suy luận bằng mức suy luận |

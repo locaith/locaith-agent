@@ -177,7 +177,7 @@ locaith provider remove <id>               # gỡ API tuỳ chỉnh và khoá đ
 ```
 
 Trong phiên tương tác gõ `/provider` (cùng trình hướng dẫn; nhà cung cấp vừa thêm **dùng được ngay**, không cần khởi động lại). Rồi chọn model:
-`/model openrouter:anthropic/claude-sonnet-5-5` · `locaith --model ollama:qwen3-coder` · hoặc `"model": "ollama:qwen3-coder"` trong cài đặt.
+`/model openrouter:anthropic/claude-sonnet-5-6` · `locaith --model ollama:qwen3-coder` · hoặc `"model": "ollama:qwen3-coder"` trong cài đặt.
 Lần chạy đầu, bước «dùng khoá hãng khác» cũng mở đúng trình hướng dẫn này thay vì bắt thoát ra tự đặt biến môi trường.
 
 **Khoá**
