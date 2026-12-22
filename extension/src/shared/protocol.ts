@@ -483,6 +483,23 @@ export interface UiSettings {
 /** (0.7.2) Các việc dọn bộ nhớ trong Cài đặt. */
 export type CleanupAction = 'images' | 'sessions' | 'trash' | 'checkpoints';
 
+/**
+ * (0.7.44) «Nói để nhập»: trạng thái lần nói của khung chat này. CHỈ gửi cho khung chat trong VS Code (không phát lại cho Remote — micro là của
+ * máy đang mở VS Code). `available` = host có tính năng này (bản trình duyệt / desktop chưa có → không hiện nút micro).
+ */
+export interface VoiceView {
+  available: boolean;
+  state: 'idle' | 'starting' | 'listening' | 'stopping' | 'error';
+  /** native = thu âm ngay trên máy, chữ hiện dần; browser = trang nhận giọng nói của Chrome/Edge. */
+  method?: 'native' | 'browser';
+  since?: number;
+  /** 0–1 */
+  level?: number;
+  message?: string;
+  note?: string;
+  url?: string;
+}
+
 export interface CleanupStatsView {
   /** Mọi cuộc trò chuyện đang có trong kho (mọi thư mục làm việc). */
   sessions: { count: number; bytes: number };
@@ -1161,10 +1178,16 @@ export type HostMessage =
   // ── (lane:instructions-memory) ──
   // ── (lane:tools-parity) ──
   | { type: 'toast'; level: 'info' | 'warn' | 'error'; text: string }
+  /** (0.7.44) Trạng thái «nói để nhập» và từng đoạn chữ nghe được (chèn vào ô nhập tại con trỏ). Chỉ cho khung chat trong VS Code. */
+  | { type: 'voice'; voice: VoiceView }
+  | { type: 'voice_text'; text: string }
   | { type: 'test_result'; provider: string; ok: boolean; message: string };
 
 export type WebviewMessage =
   | { type: 'ready' }
+  /** (0.7.44) Bấm nút micro: bắt đầu nói / dừng. */
+  | { type: 'voice_toggle' }
+  | { type: 'voice_stop' }
   // ── tài khoản locaith.ai (bản VS Code) ──
   | { type: 'account_sign_in'; manual?: boolean }
   | { type: 'account_cancel' }

@@ -105,6 +105,26 @@ async function assertSessionDiff(p) {
   if (r.overflowX > 1) throw new Error(`tràn ngang ${r.overflowX}px`);
 }
 
+/** (0.7.44) Nói để nhập: có nút micro; dải trạng thái đúng chữ; chữ nghe được nằm trong ô nhập; không tràn ngang. */
+function assertVoice(kind) {
+  return async (p) => {
+    await wait(250);
+    const r = await p.evaluate(() => ({
+      btn: !!document.querySelector('.voice-btn'),
+      on: !!document.querySelector('.voice-btn.is-on'),
+      strip: (document.querySelector('.voice-strip') || {}).textContent || '',
+      value: (document.querySelector('.composer-input') || {}).value || '',
+      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    if (!r.btn) throw new Error('thiếu nút micro');
+    if (kind === 'listening' && (!r.on || !/Đang nghe/.test(r.strip) || !/0:0\d/.test(r.strip) || !/Bánh Mì Cô Ba/.test(r.value))) throw new Error(`đang nghe sai: ${JSON.stringify(r)}`);
+    if (kind === 'browser' && (!/trình duyệt/.test(r.strip) || !/Mở trang nghe/.test(r.strip))) throw new Error(`cách trình duyệt sai: ${JSON.stringify(r)}`);
+    if (kind === 'error' && !/Không thấy micro/.test(r.strip)) throw new Error(`lỗi micro sai: ${JSON.stringify(r)}`);
+    if (kind === 'idle' && (r.on || r.strip)) throw new Error(`đang nghỉ mà vẫn có dải: ${JSON.stringify(r)}`);
+    if (r.overflowX > 1) throw new Error(`tràn ngang ${r.overflowX}px`);
+  };
+}
+
 /**
  * (0.7.8) Thông báo «hết dùng thử miễn phí»: «Mua gói» + «Thử lại» nằm DƯỚI chữ và thẳng hàng với chữ, chữ không bị bóp thành cột hẹp, không tràn ngang;
  * bấm «Mua gói» gửi ĐÚNG MỘT `open_external` tới địa chỉ mua gói.
@@ -1145,6 +1165,12 @@ const SHOTS = [
   { name: 'cc-2-expanded-bash-sysfont-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1', font: 'system' }, w: 420, h: 900, full: true, act: expandCcGroup(0) },
   { name: 'cc-3-expanded-write-hc-420', q: { scenario: 'cc-timeline', theme: 'hc', expand: '1' }, w: 420, h: 900, full: true, act: expandCcGroup(2) },
   { name: 'cc-compact-open-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: async (p) => { await p.click('.cc-compact-head'); await wait(200); } },
+  // (0.7.44) nói để nhập: nút micro + dải trạng thái
+  { name: 'voice-idle-dark-420', q: { scenario: 'long', theme: 'dark' }, w: 420, h: 620, act: assertVoice('idle') },
+  { name: 'voice-listening-dark-420', q: { scenario: 'long', theme: 'dark', voice: 'listening' }, w: 420, h: 620, act: assertVoice('listening') },
+  { name: 'voice-listening-light-760', q: { scenario: 'long', theme: 'light', voice: 'listening' }, w: 760, h: 620, act: assertVoice('listening') },
+  { name: 'voice-browser-dark-420', q: { scenario: 'long', theme: 'dark', voice: 'browser' }, w: 420, h: 620, act: assertVoice('browser') },
+  { name: 'voice-error-hc-420', q: { scenario: 'long', theme: 'hc', voice: 'error' }, w: 420, h: 620, act: assertVoice('error') },
   // (0.7.43) chip «+1,7k −102» tổng thay đổi của phiên, mở danh sách tệp
   { name: 'cc-session-diff-dark-420', q: { scenario: 'cc-timeline', theme: 'dark' }, w: 420, h: 700, act: assertSessionDiff },
   { name: 'cc-session-diff-light-760', q: { scenario: 'cc-timeline', theme: 'light' }, w: 760, h: 700, act: assertSessionDiff },

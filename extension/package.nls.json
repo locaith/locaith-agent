@@ -4,6 +4,7 @@
   "cmd.open": "Mở trợ lý AI",
   "cmd.openInTab": "Mở trợ lý AI trong tab mới",
   "cmd.newChat": "Cuộc trò chuyện mới",
+  "cmd.voice": "Nói để nhập (bấm lần nữa để dừng)",
   "cmd.showHistory": "Lịch sử trò chuyện",
   "cmd.stop": "Dừng tác vụ đang chạy",
   "cmd.addSelection": "Thêm vùng chọn vào chat",

@@ -28,6 +28,9 @@ import { Icon } from '../Icons';
 import { Spinner } from '../ui';
 import { AgentChip } from './AgentChip';
 import { RunClock } from './RunClock'; // (lane:cc-timeline-ui)
+import { VoiceButton, VoiceStrip } from './Voice'; // (0.7.44) nói để nhập
+import { applyVoiceText } from '../../voiceInsert';
+import type { VoiceView } from '../../../../src/shared/protocol';
 import { ContextMeter, ModelPicker, ModePicker, SwarmToggle } from './Pickers';
 import { isModeCycleKey, nextMode } from '../../modeCycle'; // (lane:perm-rules)
 
@@ -280,6 +283,9 @@ export function Composer({ view }: { view: ViewState }) {
   const [mentionSig, setMentionSig] = useState('');
   const [picker, setPicker] = useState<PickerId | null>(null);
   const [dropping, setDropping] = useState(false);
+  /** (0.7.44) Nói để nhập: trạng thái + mỏ neo (chỗ chèn chữ nghe được, dời theo sau mỗi đoạn). */
+  const [voice, setVoice] = useState<VoiceView | null>(null);
+  const voiceAnchor = useRef<number | null>(null);
 
   const running = view.running;
   /** Host cho xếp hàng tin khi trợ lý đang chạy (VS Code). Bản trình duyệt chưa có: đang chạy thì chỉ có Dừng. */
@@ -407,6 +413,18 @@ export function Composer({ view }: { view: ViewState }) {
       bus.draft.on(({ text, attachments: atts }) => {
         setTextValue(text);
         if (atts) setAttachments(atts);
+      }),
+      // (0.7.44) nói để nhập: lần nói mới → mỏ neo = con trỏ hiện tại; mỗi đoạn chữ chèn tại mỏ neo rồi dời mỏ neo ra sau.
+      bus.voice.on((v) => {
+        setVoice(v);
+        if (v.state === 'starting' || (v.state === 'listening' && voiceAnchor.current === null)) voiceAnchor.current = ta.selectionStart ?? ta.value.length;
+        if (v.state === 'idle' || v.state === 'error') voiceAnchor.current = null;
+      }),
+      bus.voiceText.on((delta) => {
+        if (composing.current) return;
+        const r = applyVoiceText(ta.value, voiceAnchor.current ?? ta.selectionStart ?? ta.value.length, delta);
+        voiceAnchor.current = r.anchor;
+        setTextValue(r.value, r.anchor);
       }),
       bus.prefill.on((text) => setTextValue(text)),
       bus.focus.on(() => ta.focus()),
@@ -899,6 +917,7 @@ export function Composer({ view }: { view: ViewState }) {
           </div>
         ) : null}
 
+        {voice && voice.state !== 'idle' && <VoiceStrip voice={voice} onDismiss={() => setVoice({ ...voice, state: 'idle' })} />}
         <textarea
           ref={taRef}
           class="composer-input"
@@ -971,6 +990,7 @@ export function Composer({ view }: { view: ViewState }) {
             <RunClock view={view} /> {/* (lane:cc-timeline-ui) đồng hồ + thời gian chạy của lượt, chỉ khi đang chạy */}
           </div>
           <div class="bar-right">
+            {voice?.available && <VoiceButton voice={voice} />}
             <ContextMeter view={view} open={picker === 'ctx'} onToggle={() => togglePicker('ctx')} onClose={closePicker} />
             {running && (
               <button type="button" class="send-btn is-stop" onClick={() => post({ type: 'stop' })} title={t('composer.stop')} aria-label={t('composer.stop')}>

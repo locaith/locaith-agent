@@ -2,7 +2,7 @@
   "name": "locaith-agent",
   "displayName": "Locaith AI Agent",
   "description": "%ext.description%",
-  "version": "0.7.43",
+  "version": "0.7.44",
   "publisher": "LocaithAI",
   "license": "SEE LICENSE IN LICENSE.txt",
   "engines": {
@@ -81,6 +81,12 @@
         "title": "%cmd.newChat%",
         "category": "Locaith AI",
         "icon": "$(add)"
+      },
+      {
+        "command": "locaithAgent.voice",
+        "title": "%cmd.voice%",
+        "category": "Locaith AI",
+        "icon": "$(mic)"
       },
       {
         "command": "locaithAgent.showHistory",
@@ -272,6 +278,12 @@
         "key": "ctrl+alt+k",
         "mac": "cmd+alt+k",
         "when": "editorHasSelection"
+      },
+      {
+        "command": "locaithAgent.voice",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "focusedView == locaithAgent.chatView"
       }
     ],
     "configuration": {

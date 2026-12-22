@@ -37,6 +37,7 @@ import { ProviderService } from './host/providerService';
 import { RemoteBridge, RemoteService } from './host/remote';
 import { SecretsService } from './host/secrets';
 import { SessionStore } from './host/sessionStore';
+import { VoiceService } from './host/voice'; // (0.7.44) nói để nhập
 import { autoCleanImages } from './host/cleanup'; // (lane:v072-fixes)
 import { DEFAULT_STORAGE_IMAGE_LIMITS, LITE_STORAGE_IMAGE_LIMITS } from './shared/transcript'; // (lane:v072-fixes)
 
@@ -318,6 +319,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
     headers: () => gatewayDiagnosticHeaders({ family: 'vscode', version, deviceId: account.deviceId() }),
   };
 
+  // (0.7.44) Nói để nhập: thu âm ngay trên máy (Windows / Linux) + chép lời bằng Gemini Live — khoá Gemini riêng nếu có, không thì gói Locaith
+  // (mã phiên ngắn hạn của cổng, tính vào hạn mức); không được thì trang nhận giọng nói của Chrome/Edge trên máy (miễn phí).
+  const voice = new VoiceService({
+    platform: process.platform,
+    lang: () => (config.language() === 'en' ? 'en' : 'vi'),
+    scriptDir: path.join(context.globalStorageUri.fsPath, 'voice'),
+    geminiKey: async () => (await secrets.get(SecretsService.provider('gemini'))) ?? process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY,
+    gateway: () => {
+      const token = account.usable ? account.token() : undefined;
+      return token ? { baseUrl: config.baseUrls()[LOCAITH_PROVIDER_ID] ?? LOCAITH_GATEWAY_URL, token, headers: gatewayDiagnosticHeaders({ family: 'vscode', version, deviceId: account.deviceId() }) } : undefined;
+    },
+    openBrowser: async (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
+    log: (level, msg) => logger.log(level, msg),
+  });
+  context.subscriptions.push({ dispose: () => voice.cancel() });
+
   // Remote hiện trong khung chat: ChatController dựng TRƯỚC RemoteService nên nhận cầu nối, gắn RemoteService vào ngay sau khi dựng.
   const remoteBridge = new RemoteBridge();
   context.subscriptions.push(remoteBridge);
@@ -345,6 +362,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TestAp
     plugins,
     chrome: chromeSvc,
     compose: composeAccess,
+    voice,
     openSessionIds: () => all().flatMap((c) => c.openSessionIds()),
     onRunStateChanged: () => updateStatus(),
   };

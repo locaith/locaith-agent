@@ -4,6 +4,7 @@
   "cmd.open": "Open AI assistant",
   "cmd.openInTab": "Open AI assistant in a new tab",
   "cmd.newChat": "New conversation",
+  "cmd.voice": "Dictate (press again to stop)",
   "cmd.showHistory": "Conversation history",
   "cmd.stop": "Stop running task",
   "cmd.addSelection": "Add selection to chat",

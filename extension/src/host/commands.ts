@@ -95,6 +95,12 @@ export function registerCommands(d: CommandDeps): vscode.Disposable[] {
       await d.sidebar.startNewSession();
     }),
 
+    // (0.7.44) Nói để nhập: bấm lần nữa để dừng (giống nút micro dưới ô nhập).
+    reg('locaithAgent.voice', async () => {
+      await focusSidebar();
+      await d.sidebar.toggleVoice();
+    }),
+
     reg('locaithAgent.showHistory', async () => {
       await vscode.commands.executeCommand('locaithAgent.chatView.focus');
       await d.sidebar.showScreen('history');

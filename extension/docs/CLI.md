@@ -123,6 +123,7 @@ locaith --remote   # bật ngay khi mở CLI · lần sau mở lại ở cùng t
 | `locaith` · `locaith "việc"` | phiên tương tác (có/không câu mở đầu) |
 | `locaith -p "việc"` · `locaith ask "việc"` | in một lần (`ask` là tên cũ, vẫn chạy) |
 | `locaith doctor [--json]` | kiểm Node, git, ffmpeg, khoá, kết nối thật tới cổng, bản mới — và nói cách sửa |
+| `locaith dictate` | (0.4.24) nói để nhập: nghe micro rồi in chữ ra stdout (chữ tạm hiện ở stderr) — Enter để dừng, `--seconds N`, `--file a.wav` (WAV 16 kHz mono), `--json`. Dùng khoá Gemini riêng nếu có, không thì phiên giọng nói của gói Locaith Plus/Pro (tính vào hạn mức), không nữa thì trang nhận giọng nói của trình duyệt |
 | `locaith keytest` | ghi lại từng gói phím terminal + bộ gõ (Vietkey, UniKey, EVKey…) gửi tới CLI và cho biết ô nhập sẽ hiện gì; lưu `~/.locaith/keytest.txt` để đính kèm khi báo lỗi gõ tiếng Việt. Gõ vài từ có dấu rồi nhấn Backspace vài lần để xoá chúng; nhấn Ctrl+C khi xong |
 | `locaith login [--no-browser]` · `logout` · `whoami` | đăng nhập / xoá khoá đã lưu / xem tài khoản, gói, mức đã dùng của hạn mức 5 giờ và tuần (hoặc token miễn phí), model |
 | `locaith consent --yes` | ghi nhận đồng ý thông báo dữ liệu (một lần, bởi chủ tài khoản) |

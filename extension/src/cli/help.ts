@@ -21,6 +21,7 @@ USAGE
 COMMANDS
   locaith doctor                check this machine: Node, git, ffmpeg, key, a real call to the gateway (add --json for scripts)
   locaith keytest               record what your keyboard / Vietnamese input method sends to the CLI (to report lost-letter bugs)
+  locaith dictate               speak and get the text on stdout (Enter to stop; --seconds N; --file a.wav for a 16 kHz mono WAV)
   locaith login | logout        sign in (opens the browser, or --no-browser to paste a token) / delete the saved key
   locaith whoami                account, plan, usable models, whether the data notice is accepted
   locaith consent --yes         record acceptance of the data notice for the account (once, by the account owner)
@@ -59,6 +60,7 @@ CÁCH DÙNG
 LỆNH
   locaith doctor                kiểm tra máy: Node, git, ffmpeg, khoá, kết nối thật tới cổng (thêm --json cho script)
   locaith keytest               ghi lại phím + bộ gõ tiếng Việt gửi gì tới CLI (để báo lỗi mất chữ khi gõ)
+  locaith dictate               nói rồi nhận chữ ở stdout (Enter để dừng; --seconds N; --file a.wav cho tệp WAV 16 kHz mono)
   locaith login | logout        đăng nhập (mở trình duyệt, hoặc --no-browser để dán token) / xoá khoá đã lưu
   locaith whoami                tài khoản, gói, model dùng được, đã đồng ý thông báo dữ liệu chưa
   locaith consent --yes         ghi nhận đồng ý thông báo dữ liệu cho tài khoản (một lần, bởi chủ tài khoản)

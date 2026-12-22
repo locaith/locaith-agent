@@ -5,12 +5,12 @@
  *   locaith "việc cần làm"        phiên tương tác, gửi sẵn câu này
  *   locaith -p "việc"             in một lần rồi thoát (cũng nhận từ stdin: `cat log | locaith -p "tóm tắt"`)
  *   locaith ask "việc"            như `-p` (tên cũ, giữ để không vỡ script)
- *   locaith doctor | login | logout | whoami | consent | update | sessions | config | keytest | help [chủ đề] | version
+ *   locaith doctor | login | logout | whoami | consent | update | sessions | config | keytest | dictate | help [chủ đề] | version
  */
 
 import path from 'node:path';
 
-export type CliCommand = 'chat' | 'print' | 'doctor' | 'login' | 'logout' | 'whoami' | 'consent' | 'update' | 'sessions' | 'config' | 'provider' | 'keytest' | 'help' | 'version';
+export type CliCommand = 'chat' | 'print' | 'doctor' | 'login' | 'logout' | 'whoami' | 'consent' | 'update' | 'sessions' | 'config' | 'provider' | 'keytest' | 'dictate' | 'help' | 'version';
 export type OutputFormat = 'text' | 'json' | 'stream-json';
 export type PermissionModeArg = 'default' | 'acceptEdits' | 'plan' | 'bypass';
 
@@ -54,6 +54,10 @@ export interface ParsedArgs {
   remote?: boolean;
   /** `locaith provider <hành-động> …` (chỉ có khi command === 'provider'). */
   provider?: ProviderArgs;
+  /** (0.4.24) `locaith dictate --file a.wav`: chép lời một tệp thay vì nghe micro. */
+  file?: string;
+  /** (0.4.24) `locaith dictate --seconds 20`: tự dừng sau số giây này. */
+  seconds?: number;
 }
 
 export interface ProviderArgs {
@@ -80,7 +84,7 @@ export interface ProviderArgs {
 
 export class UsageError extends Error {}
 
-const SUBCOMMANDS = new Set(['doctor', 'login', 'logout', 'whoami', 'consent', 'update', 'sessions', 'config', 'provider', 'keytest', 'help', 'version', 'ask']);
+const SUBCOMMANDS = new Set(['doctor', 'login', 'logout', 'whoami', 'consent', 'update', 'sessions', 'config', 'provider', 'keytest', 'dictate', 'help', 'version', 'ask']);
 
 const PERMISSION_ALIASES: Record<string, PermissionModeArg> = {
   default: 'default',
@@ -322,6 +326,15 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): ParsedAr
       case '--force':
         o.flags[flag.slice(2)] = true;
         break;
+      case '--file':
+        o.file = path.resolve(cwd, val());
+        break;
+      case '--seconds': {
+        const n = Number(val());
+        if (!Number.isFinite(n) || n < 1) throw new UsageError('--seconds là số giây ≥ 1');
+        o.seconds = Math.min(300, Math.floor(n));
+        break;
+      }
       case '--remote':
         // Bật điều khiển từ xa (locaith.ai) ngay khi mở CLI — như gõ `/remote` sau khi khởi động. Chỉ có nghĩa với giao diện tương tác.
         o.remote = true;
@@ -357,6 +370,7 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): ParsedAr
     return o;
   }
   if (pvFlags.length) throw new UsageError(`Tuỳ chọn ${pvFlags[0]} chỉ dùng với \`locaith provider\``);
+  if ((o.file || o.seconds) && o.command !== 'dictate') throw new UsageError('--file / --seconds chỉ dùng với `locaith dictate`');
   if (o.remote && (o.command !== 'chat' || printFlag)) throw new UsageError('--remote chỉ dùng với giao diện tương tác (không dùng với -p hay lệnh con): điều khiển từ xa cần một phiên đang mở để nhận lệnh.');
   const text = rest.join(' ').trim();
   if (o.command === 'chat') {

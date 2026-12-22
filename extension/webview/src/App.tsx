@@ -115,6 +115,12 @@ export function App() {
         case 'prompt_history':
           setPromptHistory(m.items); // (0.7.4) ↑/↓ ở ô nhập
           break;
+        case 'voice': // (0.7.44) nói để nhập
+          bus.voice.emit(m.voice);
+          break;
+        case 'voice_text':
+          bus.voiceText.emit(m.text);
+          break;
         case 'test_result':
           bus.testResult.emit({ provider: m.provider, ok: m.ok, message: m.message });
           break;

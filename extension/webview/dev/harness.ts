@@ -285,6 +285,16 @@ class MockHost {
 
   async start() {
     this.post({ type: 'init', state: this.view });
+    // (0.7.44) nút micro (bản VS Code). `voice=listening|browser|error|starting` dựng sẵn một trạng thái để chụp ảnh.
+    if (params.get('platform') !== 'browser') {
+      const v = params.get('voice');
+      this.post({ type: 'voice', voice: { available: true, state: 'idle' } });
+      if (v === 'listening') this.post({ type: 'voice', voice: { available: true, state: 'listening', method: 'native', since: Date.now() - 7_000, level: 0.55 } });
+      if (v === 'browser') this.post({ type: 'voice', voice: { available: true, state: 'listening', method: 'browser', since: Date.now() - 3_000, note: 'Đang dùng nhận giọng nói của trình duyệt (miễn phí). Nói thẳng trong VS Code cần gói Plus/Pro hoặc khoá Gemini riêng.', url: 'http://127.0.0.1:47681/voice?lang=vi-VN#demo' } });
+      if (v === 'error') this.post({ type: 'voice', voice: { available: true, state: 'error', method: 'native', message: 'Không thấy micro. Cắm micro hoặc kiểm tra Cài đặt → Hệ thống → Âm thanh → Đầu vào.' } });
+      if (v === 'starting') this.post({ type: 'voice', voice: { available: true, state: 'starting' } });
+      if (v === 'listening') this.post({ type: 'voice_text', text: 'Mở tệp index.html và đổi tiêu đề thành Bánh Mì Cô Ba' });
+    }
     await sleep(60);
     if (scenario === 'research') {
       const { steps } = researchScenario();
@@ -294,11 +304,46 @@ class MockHost {
     window.__ND_READY__ = true;
   }
 
+  private voiceOn = false;
+  private voiceStop = false;
+  private async voiceDemo() {
+    if (this.voiceOn) {
+      this.voiceStop = true;
+      return;
+    }
+    this.voiceOn = true;
+    this.voiceStop = false;
+    this.post({ type: 'voice', voice: { available: true, state: 'starting' } });
+    await sleep(400);
+    const since = Date.now();
+    const words = ['Mở tệp', ' index.html', ' và đổi', ' tiêu đề thành', ' Bánh Mì Cô Ba', ', rồi chạy', ' thử trang.'];
+    for (const w of words) {
+      if (this.voiceStop) break;
+      this.post({ type: 'voice', voice: { available: true, state: 'listening', method: 'native', since, level: 0.3 + Math.random() * 0.6 } });
+      this.post({ type: 'voice_text', text: w });
+      await sleep(450);
+    }
+    while (!this.voiceStop) {
+      this.post({ type: 'voice', voice: { available: true, state: 'listening', method: 'native', since, level: Math.random() * 0.15 } });
+      await sleep(300);
+    }
+    this.post({ type: 'voice', voice: { available: true, state: 'stopping', method: 'native' } });
+    await sleep(400);
+    this.post({ type: 'voice', voice: { available: true, state: 'idle', method: 'native' } });
+    this.voiceOn = false;
+  }
+
   handle(m: WebviewMessage) {
     window.__ND_LOG__?.push(m);
     switch (m.type) {
       case 'ready':
         void this.start();
+        break;
+      case 'voice_toggle': // (0.7.44) giả lập một lần nói: mở micro → nghe (chữ chảy vào ô nhập) → bấm lần nữa thì dừng
+        void this.voiceDemo();
+        break;
+      case 'voice_stop':
+        this.voiceStop = true;
         break;
       case 'market_open':
         this.post({ type: 'market_state', state: sampleMarket() });

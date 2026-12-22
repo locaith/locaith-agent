@@ -37,6 +37,7 @@ import { LOCAITH_NOTICE_VERSION, LOCAITH_PROVIDER_ID } from '../core/providers/l
 import type { SkillRegistry } from '../core/skills/registry';
 import { createToolRegistry } from '../core/tools';
 import type { ComposeAccess } from '../core/compose/client';
+import type { VoiceService } from './voice'; // (0.7.44) nói để nhập
 import type { ToolRegistry } from '../core/engine/toolRegistry';
 import type { ContentBlock, LLMProvider } from '../core/types';
 import type { AgentRegistry } from '../core/agents/definitions';
@@ -125,6 +126,8 @@ export interface ControllerDeps {
   chrome: ChromeService;
   /** (0.7.34) Soạn văn bản bằng Compose Word của locaith.ai (cùng tài khoản Locaith). Vắng (kiểm thử đơn vị) = không có công cụ `locaith_compose`. */
   compose?: ComposeAccess;
+  /** (0.7.44) «Nói để nhập» (một lần nói chung cho mọi khung chat). Vắng (kiểm thử đơn vị, bản không hỗ trợ) = không có nút micro. */
+  voice?: VoiceService;
   /**
    * Tài khoản locaith.ai: chưa đăng nhập thì controller từ chối mọi thao tác ngoài đăng nhập. Vắng (kiểm thử đơn vị) = không yêu cầu đăng nhập.
    */
@@ -634,10 +637,27 @@ export class ChatController implements vscode.Disposable {
   }
 
   detach(webview: vscode.Webview): void {
+    this.d.voice?.cancel(this); // (0.7.44) khung chat đóng: thôi nghe
     if (this.webview === webview) {
       this.webview = undefined;
       this.visible = () => false;
     }
+  }
+
+  /** (0.7.44) Báo khung chat có nút micro (CHỈ khung chat trong VS Code: micro là của máy đang mở VS Code, không phát cho Remote). */
+  private pushVoice(): void {
+    if (!this.d.voice) return;
+    void this.webview?.postMessage({ type: 'voice', voice: { available: true, state: this.d.voice.activeFor(this) ? 'listening' : 'idle' } } satisfies HostMessage);
+  }
+
+  /** (0.7.44) Bắt đầu / dừng nói để nhập (nút micro, lệnh «Locaith: Nói để nhập»). */
+  async toggleVoice(): Promise<void> {
+    const v = this.d.voice;
+    if (!v) return;
+    await v.toggle(this, {
+      text: (t) => void this.webview?.postMessage({ type: 'voice_text', text: t } satisfies HostMessage),
+      state: (st) => void this.webview?.postMessage({ type: 'voice', voice: { available: true, ...st } } satisfies HostMessage),
+    });
   }
 
   focus(): void {
@@ -898,6 +918,7 @@ export class ChatController implements vscode.Disposable {
     this.syncChromePair(true);
     this.post({ type: 'init', state: this.view });
     this.pushPromptHistory();
+    this.pushVoice(); // (0.7.44)
     for (const n of this.pendingLocal.splice(0)) void this.webview?.postMessage({ type: 'toast', level: n.level, text: n.text } satisfies HostMessage);
     // Làm mới danh sách model ở nền (bộ đệm 1 giờ nên rất rẻ), rồi cập nhật giao diện.
     void this.refreshProvidersInBackground();
@@ -1271,6 +1292,10 @@ export class ChatController implements vscode.Disposable {
         if (m.decision !== 'allow' && m.decision !== 'allow_session' && m.decision !== 'deny') return;
         this.waiters.get(m.id)?.({ decision: m.decision, feedback: typeof m.feedback === 'string' ? m.feedback.slice(0, 500) : undefined });
         return;
+      case 'voice_toggle': // (0.7.44) nút micro
+        return this.toggleVoice();
+      case 'voice_stop':
+        return this.d.voice?.stop(this);
       case 'open_file':
         return this.openFile(m.path, m.line);
       case 'resolve_media':
@@ -2999,6 +3024,7 @@ export class ChatController implements vscode.Disposable {
     this.remoteSub?.dispose();
     this.chromeUnsub?.();
     this.locaithSub?.dispose();
+    this.d.voice?.cancel(this); // (0.7.44)
     this.stop();
     void getTaskManager(this.host).disposeAll(); // (lane:bg-tasks) đóng khung chat / tắt extension = không để tiến trình nền mồ côi
     if (this.flushTimer) clearTimeout(this.flushTimer);

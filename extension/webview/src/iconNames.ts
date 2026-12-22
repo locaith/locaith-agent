@@ -25,6 +25,7 @@ export type IconName =
   | 'shield'
   | 'lightbulb'
   | 'paperclip'
+  | 'mic' // (0.7.44) nói để nhập
   | 'image'
   | 'folder'
   | 'link'

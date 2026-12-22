@@ -1444,6 +1444,116 @@ button.chip-main:hover {
   align-items: center;
   gap: 6px;
 }
+/* (0.7.44) nói để nhập: nút micro cạnh nút gửi */
+.voice-btn.is-on {
+  color: #fff;
+  background: var(--danger);
+}
+.voice-btn.is-on:hover:not(:disabled) {
+  color: #fff;
+  background: var(--danger);
+  filter: brightness(1.1);
+}
+.voice-btn.is-listening {
+  animation: nd-voice-pulse 1.4s ease-out infinite;
+}
+.voice-btn.is-error {
+  color: var(--warn);
+}
+@keyframes nd-voice-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+/* dải trạng thái ngay trên ô nhập */
+.voice-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: var(--nd-fs-xs);
+  line-height: var(--nd-lh-ui);
+  color: var(--fg-muted);
+}
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+}
+.voice-strip.is-listening .voice-dot {
+  animation: nd-voice-pulse 1.4s ease-out infinite;
+}
+.voice-strip.is-starting .voice-dot,
+.voice-strip.is-stopping .voice-dot {
+  background: var(--fg-faint);
+}
+.voice-strip.is-error .voice-dot {
+  background: var(--warn);
+}
+.voice-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.voice-label {
+  color: var(--fg);
+}
+.voice-time {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+.voice-note,
+.voice-msg {
+  flex-basis: 100%;
+  padding-left: 16px;
+  color: var(--fg-faint);
+  overflow-wrap: anywhere;
+}
+.voice-msg {
+  color: var(--danger);
+}
+.voice-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+  flex: none;
+}
+.voice-level i {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--danger);
+  transform-origin: center;
+  transition: transform 0.1s linear;
+}
+.voice-act {
+  flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-btn.is-listening,
+  .voice-strip.is-listening .voice-dot {
+    animation: none;
+  }
+  .voice-level i {
+    transition: none;
+  }
+}
 .send-btn {
   display: grid;
   place-items: center;
