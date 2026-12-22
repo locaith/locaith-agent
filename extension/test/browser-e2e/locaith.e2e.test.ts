@@ -1,5 +1,5 @@
 /**
- * Kiểm thử đầu-cuối mô hình Locaith (Locaith-v5-flash / SI) trên Edge VÀ Chrome thật (headless), từ 0.7.10: nạp tiện ích MV3 bản --test, dựng "máy chủ locaith.ai" giả
+ * Kiểm thử đầu-cuối mô hình Locaith (model mặc định lấy từ src/shared/locaithModels.ts) trên Edge VÀ Chrome thật (headless), từ 0.7.10: nạp tiện ích MV3 bản --test, dựng "máy chủ locaith.ai" giả
  * (tài khoản PostgREST + cổng mô hình, một cổng HTTP — test/helpers/testBackend.ts) rồi đi ĐÚNG đường của người dùng bằng giao diện thật: Cài đặt → dán «mã kết nối» →
  * chọn model → gõ tin → thẻ thông báo dữ liệu → «Đồng ý» → câu trả lời qua SSE → đăng xuất.
  *
@@ -13,6 +13,8 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AccountClient } from '../../src/core/account/client';
 import { challengeOf, newVerifier } from '../../src/core/account/pkce';
+import { LOCAITH_MODEL_FLASH } from '../../src/shared/locaithModels';
+import { browserEnv } from '../helpers/browserEnv';
 import { TestBackend } from '../helpers/testBackend';
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -26,6 +28,9 @@ const CANDIDATES: [string, string[]][] = [
 const BROWSERS = CANDIDATES.map(([name, paths]) => [name, paths.find((p) => p && fs.existsSync(p))] as const).filter((b): b is readonly [string, string] => !!b[1]);
 
 const USER = { id: 'u-e2e', email: 'e2e@example.com', name: 'Người Thử E2E' };
+/** Model Locaith mặc định của bản này và tên hiển thị của nó (vd. Locaith-v5.1-flash) — lấy từ mã nguồn để test không cũ đi mỗi lần đổi thế hệ model. */
+const FLASH = LOCAITH_MODEL_FLASH;
+const FLASH_NAME = new RegExp(FLASH.replace(/^locaith/, 'Locaith').replace(/\./g, '\\.'));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const waitFor = (page: Page, fn: () => boolean, timeout = 20_000) => page.waitForFunction(fn, { timeout });
@@ -71,6 +76,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
         pipe: true,
         enableExtensions: true,
         userDataDir: profile,
+        env: browserEnv(), // bỏ __COMPAT_LAYER: Edge gặp biến này thì tự mở lại chính nó và puppeteer mất ống nối (xem helpers/browserEnv.ts)
         args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900'],
       });
       extId = await browser.installExtension(DIST);
@@ -111,7 +117,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
       });
       expect(order.suggest).toBe(true); // demo được tính là «có khoá» → câu gợi ý có mặt, và lời mời đứng trước chúng
       expect(order.first).toBe(true);
-      expect(order.text).toMatch(/Locaith-v5-flash/);
+      expect(order.text).toMatch(FLASH_NAME);
       await waitFor(panel, () => (window as any).__nd.controller.snapshot().view.provider === 'demo'); // chưa kết nối: đang ở chế độ demo, không tự chọn Locaith
       // Khung thấp thì màn chào dài hơn khung: phải mở ở ĐẦU trang (trước đây cuộn xuống đáy như cuộc trò chuyện đang chạy, mất tiêu đề và phần đầu thẻ mời)
       await panel.setViewport({ width: 430, height: 520 });
@@ -158,7 +164,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
         return g ? { link: g.querySelector('.link-btn')?.textContent ?? '', note: g.querySelector('.model-nokey')?.textContent ?? '' } : null;
       });
       expect(group?.link).toMatch(/Đăng nhập/);
-      expect(group?.note).toMatch(/Locaith-v5-flash/);
+      expect(group?.note).toMatch(FLASH_NAME);
       await panel.keyboard.press('Escape');
       await panel.click('button[aria-label="Cài đặt"]');
       await panel.waitForSelector('[data-testid="account-connect"]');
@@ -185,7 +191,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
     });
 
     let token = '';
-    it('dán mã ĐÚNG: kết nối; thẻ đổi sang tài khoản đã đăng nhập; Locaith-v5-flash được chọn sẵn; mã nằm trong chrome.storage (không mã hoá) nhưng không trong giao diện', async () => {
+    it('dán mã ĐÚNG: kết nối; thẻ đổi sang tài khoản đã đăng nhập; model Locaith mặc định được chọn sẵn; mã nằm trong chrome.storage (không mã hoá) nhưng không trong giao diện', async () => {
       token = await mint();
       await panel.click('#acct-b-code', { count: 3 });
       await panel.keyboard.press('Backspace');
@@ -197,7 +203,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
       const v = await view(panel);
       expect(v.account).toMatchObject({ status: 'signedIn', user: { email: USER.email } });
       expect(v.provider).toBe('locaith');
-      expect(v.model).toBe('locaith-v5-flash');
+      expect(v.model).toBe(FLASH);
       const stored = (await panel.evaluate(async () => (await chrome.storage.local.get('nd.account'))['nd.account'])) as { token: string };
       expect(stored.token).toBe(token);
       expect(await panel.evaluate(() => document.body.innerText)).not.toContain(token);
@@ -242,7 +248,7 @@ describe.skipIf(BROWSERS.length === 0)('mô hình Locaith trong bản trình duy
       expect(h['x-locaith-client']).toMatch(/^browser\/\d+\.\d+\.\d+/);
       expect(h['x-locaith-queue']).toBe('ticket');
       expect(h['x-locaith-device']).toMatch(/^[0-9a-f]{16}$/);
-      expect(backend.gateway.chat[0]!.body.model).toBe('locaith-v5-flash');
+      expect(backend.gateway.chat[0]!.body.model).toBe(FLASH);
       if (SHOTS) await panel.screenshot({ path: path.join(SHOTS, `${name}-locaith-chat.png`) });
     });
 

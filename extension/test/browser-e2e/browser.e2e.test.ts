@@ -14,6 +14,7 @@ import path from 'node:path';
 import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { renderArtifactDocumentWithFonts } from '../../src/shared/artifactDoc';
+import { browserEnv } from '../helpers/browserEnv';
 import { MockServer, type SseEvent } from '../helpers/mockServer';
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -136,6 +137,7 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
         pipe: true,
         enableExtensions: true,
         userDataDir: profile,
+        env: browserEnv(), // bỏ __COMPAT_LAYER: Edge gặp biến này thì tự mở lại chính nó và puppeteer mất ống nối (xem helpers/browserEnv.ts)
         args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900'],
       });
       const extId = await browser.installExtension(DIST);
@@ -163,7 +165,7 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       fs.rmSync(profile, { recursive: true, force: true });
     });
 
-    it('khung chat dựng được: giao diện, font Be Vietnam Pro, chip tab đang xem, không lỗi console', async () => {
+    it('khung chat dựng được: giao diện, font hệ thống (mặc định từ 0.7.27) và Be Vietnam Pro tự lưu vẫn nạp được, chip tab đang xem, không lỗi console', async () => {
       await c.panel.waitForFunction(() => (window as any).__nd.controller.snapshot().view.browser?.tab, { timeout: 20_000 });
       const state = await c.panel.evaluate(async () => {
         await document.fonts.ready;
@@ -173,7 +175,9 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
           platform: v.platform,
           tab: v.browser?.tab,
           siteAccess: v.browser?.siteAccess,
-          fontOk: document.fonts.check('14px "Be Vietnam Pro"', 'Nguyễn Thị Thuỷ Tiên'),
+          // (0.7.27) Font giao diện mặc định theo hệ thống; Be Vietnam Pro tự lưu trong gói (chọn được trong Cài đặt) vẫn phải nạp được dưới CSP của tiện ích.
+          uiFont: getComputedStyle(document.querySelector('.app')!).fontFamily,
+          fontOk: (await document.fonts.load('14px "Be Vietnam Pro"', 'Nguyễn Thị Thuỷ Tiên')).length > 0 && document.fonts.check('14px "Be Vietnam Pro"', 'Nguyễn Thị Thuỷ Tiên'),
           welcome: document.body.innerText.slice(0, 1500), // 0.7.11: thẻ mời kết nối Locaith (~330 chữ) đứng trước các câu gợi ý
           theme: document.body.className,
         };
@@ -183,6 +187,7 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       expect(state.tab?.host).toContain('127.0.0.1');
       expect(state.tab?.title).toContain('Hoa Sen');
       expect(state.tab?.readable).toBe(true);
+      expect(state.uiFont).toMatch(/system-ui/);
       expect(state.fontOk).toBe(true);
       expect(state.welcome).toMatch(/Tóm tắt trang này/);
       if (SHOTS) {
@@ -1114,7 +1119,7 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       expect(stored.withImages).toBe(0);
     });
 
-    it('Toàn quyền: chọn ở bộ chọn chế độ → hộp xác nhận nêu rủi ro → bật; thanh cảnh báo hiện; trợ lý đi qua mọi bước KHÔNG hỏi nhưng vẫn không nhập mật khẩu; tắt bằng thanh cảnh báo', async () => {
+    it('Toàn quyền: chọn ở bộ chọn chế độ → hộp xác nhận nêu rủi ro → bật; nút chế độ chuyển đỏ; trợ lý đi qua mọi bước KHÔNG hỏi nhưng vẫn không nhập mật khẩu; tắt ở bộ chọn chế độ', async () => {
       await newRun(c);
       await c.panel.bringToFront();
       // mở bộ chọn chế độ (nút khiên) và chọn "Toàn quyền"
@@ -1141,7 +1146,9 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       await c.panel.click('.popover-small .opt-row.is-danger');
       await c.panel.waitForSelector('.dialog .btn-danger', { timeout: 5000 });
       await c.panel.click('.dialog .btn-danger');
-      await c.panel.waitForSelector('.fullaccess-bar', { timeout: 5000 });
+      // (0.6.6) Không còn dải cảnh báo trong khung chat (chiếm chỗ): nút chế độ dưới ô nhập chuyển đỏ và mang tên «Toàn quyền».
+      await c.panel.waitForSelector('.picker-btn.is-danger', { timeout: 5000 });
+      expect(await c.panel.$eval('.picker-btn.is-danger', (e) => e.getAttribute('aria-label'))).toContain('Toàn quyền');
       expect(await c.panel.evaluate(() => (window as any).__nd.controller.snapshot().session.mode)).toBe('bypass');
       if (SHOTS) await c.panel.screenshot({ path: path.join(SHOTS, `${name}-fullaccess-on.png`) });
 
@@ -1169,10 +1176,12 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
       expect(resultOf(r.requests, 'page_type')[0].content as string).toContain('trợ lý không được nhập');
       expect(new URL(c.fixture.url()).origin).toBe(new URL(c.other).origin);
 
-      // tắt bằng thanh cảnh báo; dọn cài đặt để không ảnh hưởng test sau
+      // tắt ở bộ chọn chế độ (chọn lại chế độ đầu danh sách: hỏi trước khi làm); dọn cài đặt để không ảnh hưởng test sau
       await c.panel.bringToFront();
-      await c.panel.click('.fullaccess-bar .link-btn');
-      await c.panel.waitForFunction(() => !document.querySelector('.fullaccess-bar'), { timeout: 5000 });
+      await c.panel.click('.picker-btn.is-danger');
+      await c.panel.waitForSelector('.popover-small .opt-row', { timeout: 5000 });
+      await (await c.panel.$$('.popover-small .opt-row'))[0]!.click();
+      await c.panel.waitForFunction(() => !document.querySelector('.picker-btn.is-danger'), { timeout: 5000 });
       expect(await c.panel.evaluate(() => (window as any).__nd.controller.snapshot().session.mode)).toBe('default');
       await c.panel.evaluate(async () => {
         const ctl = (window as any).__nd.controller;
@@ -1532,9 +1541,17 @@ describe.skipIf(BROWSERS.length === 0)('bản trình duyệt (tiện ích MV3) t
         expect(Math.abs(marks2[0].top - Math.max(12, rects2[0].t))).toBeLessThan(2);
         await c.fixture.evaluate(() => window.scrollTo(0, 0));
 
-        // Khung chat: số bước trên dòng công cụ khớp số trên trang
+        // Khung chat: số bước trên dòng công cụ khớp số trên trang. Quá trình đang chạy gộp thành MỘT dòng (0.6.28) và chuỗi ≥ 3 lệnh gọi công cụ cũng
+        // gộp lại (0.6.0), đều gập sẵn: mở từng lớp như người dùng bấm rồi mới thấy các dòng công cụ mang số bước.
         await c.panel.bringToFront();
-        await c.panel.waitForFunction(() => document.querySelectorAll('.tool-step').length >= 3, { timeout: 15_000 });
+        await c.panel.waitForFunction(
+          () => {
+            if (document.querySelectorAll('.tool-step').length >= 3) return true;
+            for (const h of document.querySelectorAll<HTMLButtonElement>('.cc-group .cc-head[aria-expanded="false"]')) h.click();
+            return false;
+          },
+          { timeout: 15_000, polling: 200 },
+        );
         expect(await c.panel.$$eval('.tool-step', (els) => els.map((e) => e.textContent))).toEqual(['1', '2', '3']);
 
         // Kết thúc: dừng lượt chạy; kết quả gửi cho mô hình ghi rõ "Bước N" và nơi diễn ra

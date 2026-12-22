@@ -36,9 +36,16 @@ export interface GatewayMode {
   limit?: { state: 'limit_session' | 'limit_week' | 'free_exhausted'; message: string; plan?: string; resetsInS?: number; canUpgrade?: boolean };
 }
 
+/**
+ * Như GET /models của cổng thật (backend locaith_llm/config.py build_models, từ 16/12/2026): thế hệ mới nhất đứng trước; hai id v5 vẫn được phục vụ
+ * cho các bản cũ của ứng dụng và mang `superseded_by`. Trước đây danh sách giả chỉ có v5 — tức là giả một cổng CŨ — nên bản trình duyệt gửi
+ * locaith-v5-flash thay cho model mặc định (đúng cách xử lý «model đã nhớ không còn trên cổng»), không phải đường đi thật của người dùng.
+ */
 export const GATEWAY_MODELS = [
-  { id: 'locaith-v5-flash', name: 'Locaith-v5-flash', tier: 'fast', reasoning: false },
-  { id: 'locaith-v5-si', name: 'Locaith-v5-SI', tier: 'top', reasoning: true },
+  { id: 'locaith-v5.1-flash', name: 'Locaith-v5.1-flash', tier: 'fast', reasoning: false, created: 1_797_354_000 },
+  { id: 'locaith-v5.1-si', name: 'Locaith-v5.1-SI', tier: 'top', reasoning: true, created: 1_797_354_000 },
+  { id: 'locaith-v5-flash', name: 'Locaith-v5-flash', tier: 'fast', reasoning: false, created: 1_793_725_200, superseded_by: 'locaith-v5.1-flash' },
+  { id: 'locaith-v5-si', name: 'Locaith-v5-SI', tier: 'top', reasoning: true, created: 1_793_725_200, superseded_by: 'locaith-v5.1-si' },
 ] as const;
 
 const json = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => void res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));

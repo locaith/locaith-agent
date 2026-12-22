@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import puppeteer, { type Browser, type Page, type WebWorker } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { browserEnv } from '../helpers/browserEnv';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURE = fs.readFileSync(path.join(ROOT, 'test', 'browser', 'fixtures', 'zalo-web.html'), 'utf8');
@@ -129,7 +130,7 @@ describe.skipIf(BROWSERS.length === 0)('Zalo cá nhân qua Zalo Web (bản trìn
     beforeAll(async () => {
       erp = await startErp();
       profile = fs.mkdtempSync(path.join(os.tmpdir(), `nd-e2e-zalo-${name}-`));
-      browser = await puppeteer.launch({ executablePath: exe, headless: true, pipe: true, enableExtensions: true, userDataDir: profile, args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900', '--lang=vi'] });
+      browser = await puppeteer.launch({ executablePath: exe, headless: true, pipe: true, enableExtensions: true, userDataDir: profile, env: browserEnv(), args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900', '--lang=vi'] });
       extId = await browser.installExtension(dist);
       const sw = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith(`chrome-extension://${extId}/`));
       worker = (await sw.worker()) as WebWorker;

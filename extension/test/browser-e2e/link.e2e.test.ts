@@ -12,6 +12,7 @@ import path from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BrowserBridge, type BridgeCreds, type BridgeStore } from '../../src/core/chrome/bridge';
+import { browserEnv } from '../helpers/browserEnv';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'test', 'browser', 'fixtures');
@@ -73,7 +74,7 @@ describe.skipIf(BROWSERS.length === 0)('cầu nối VS Code (bản trình duyệ
       bridge = new BrowserBridge(memStore(), () => undefined, { ports: [0], credTtlMs: 0, connectWaitMs: 15_000, oldHoldMs: 1500 });
       port = await bridge.start();
       profile = fs.mkdtempSync(path.join(os.tmpdir(), `nd-e2e-link-${name}-`));
-      browser = await puppeteer.launch({ executablePath: exe, headless: true, pipe: true, enableExtensions: true, userDataDir: profile, args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900'] });
+      browser = await puppeteer.launch({ executablePath: exe, headless: true, pipe: true, enableExtensions: true, userDataDir: profile, env: browserEnv(), args: ['--no-first-run', '--no-default-browser-check', '--window-size=1280,900'] });
       extId = await browser.installExtension(dist);
       fixture = await browser.newPage();
       await fixture.goto(`${origin()}/shop.html`, { waitUntil: 'load' });
@@ -82,7 +83,9 @@ describe.skipIf(BROWSERS.length === 0)('cầu nối VS Code (bản trình duyệ
       panel.on('pageerror', (e: unknown) => errors.push(`pageerror: ${e instanceof Error ? e.message : String(e)}`));
       panel.on('console', (m) => m.type() === 'error' && errors.push(`console.error: ${m.text()}`));
       await panel.goto(`chrome-extension://${extId}/sidepanel.html`, { waitUntil: 'load' });
-      await panel.waitForFunction(() => (window as any).__nd && document.querySelector('.app'), { timeout: 30_000 });
+      // `.app` đã có ở màn «đang nạp»; lúc nạp xong khung chat gửi lại trạng thái đầy đủ với màn «chat» — gọi showScreen('settings') trước đó thì bị
+      // đè mất (Cài đặt không mở, cả nhóm test hỏng). Đợi tới khi ô nhập (giao diện đầy đủ) xuất hiện, như test mô hình Locaith.
+      await panel.waitForFunction(() => (window as any).__nd && document.querySelector('.composer-input'), { timeout: 30_000 });
       // Trỏ cầu nối sang máy chủ cầu giả này (chỉ bản --test có đường này).
       await panel.evaluate(async (p) => chrome.storage.local.set({ 'nd.test.linkPorts': [p] }), port);
     }, 120_000);
