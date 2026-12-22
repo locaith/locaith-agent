@@ -398,8 +398,8 @@ describe('H05 — chạm trần khi chưa có chữ nào (suy luận nuốt tr�
     expect(h.session.messages.filter((m) => m.role === 'assistant')).toHaveLength(0);
   });
 
-  it('đã ở trần đầy đủ mà vẫn rỗng → không thử lại vô ích, dừng ngay', async () => {
-    const h = makeHarness([emptyCut, () => textTurn('không được tới đây')]);
+  it('đã ở trần đầy đủ mà vẫn rỗng, ở mức Thấp (không còn bậc hạ) → không thử lại vô ích, dừng ngay', async () => {
+    const h = makeHarness([emptyCut, () => textTurn('không được tới đây')], { thinkingLevel: 'low' });
     await h.run('Viết báo cáo đầy đủ');
     expect(h.provider.requests).toHaveLength(1);
     expect(eventsOf(h.events, 'notice').map((n) => n.text)).toContain(t('vi', 'maxTokensEmptyStop'));
@@ -438,13 +438,31 @@ describe('H05 — chạm trần khi chưa có chữ nào (suy luận nuốt tr�
     expect(h.session.messages.filter((m) => m.role === 'assistant')).toHaveLength(0);
   });
 
-  it('Cao trở xuống không hạ thêm (đã ở trần đầy đủ → dừng ngay, một lần gọi)', async () => {
-    const h = makeHarness([emptyCut, () => textTurn('không được tới đây')], { thinkingLevel: 'high' });
-    await h.run('Viết báo cáo đầy đủ');
-    expect(h.provider.requests).toHaveLength(1);
+  // (0.7.42) Ca thật 22/12/2026: Locaith-v5.1-flash ở mức Trung bình dựng landing page, nghĩ hết 32k token hai lần liền mà chưa ghi tệp nào. Ở họ Locaith
+  // (DeepSeek) Trung bình và Cao gửi cùng `reasoning_effort: high`, nên bậc hạ có ích duy nhất là Thấp (`low`).
+  it('Cao đã ở trần đầy đủ mà suy luận nuốt hết → thử lại MỘT lần ở mức Thấp, vẫn trần đầy đủ, rồi trả lời', async () => {
+    const h = makeHarness([emptyCut, () => textTurn('Có rồi, ở mức Thấp.')], { thinkingLevel: 'high' });
+    const r = await h.run('Viết báo cáo đầy đủ');
+    expect(r.stopReason).toBe('end_turn');
+    expect(h.provider.requests.map((q) => q.thinking.level)).toEqual(['high', 'low']);
+    expect(h.provider.requests.map((q) => q.maxOutputTokens)).toEqual([LONG_OUTPUT_TOKENS, LONG_OUTPUT_TOKENS]);
     const notes = eventsOf(h.events, 'notice').map((n) => n.text);
+    expect(notes).toContain(t('vi', 'maxTokensEmptyLower', { from: 'High', to: 'Low' }));
+    expect(notes).not.toContain(t('vi', 'maxTokensEmptyStop'));
+    expect(h.session.thinkingLevel).toBe('high');
+  });
+
+  it('Trung bình: trần lượt thường rỗng → nâng trần; vẫn rỗng → hạ xuống Thấp ở trần đầy đủ; vẫn rỗng → dừng (ba lần gọi, không vòng lặp)', async () => {
+    const h = makeHarness([emptyCut, emptyCut, emptyCut, () => textTurn('không được tới đây')], { thinkingLevel: 'medium' });
+    const r = await h.run('hỏi ngắn');
+    expect(r.stopReason).toBe('end_turn');
+    expect(h.provider.requests.map((q) => q.thinking.level)).toEqual(['medium', 'medium', 'low']);
+    expect(h.provider.requests.map((q) => q.maxOutputTokens)).toEqual([SHORT_OUTPUT_TOKENS + 8_192, LONG_OUTPUT_TOKENS, LONG_OUTPUT_TOKENS]);
+    const notes = eventsOf(h.events, 'notice').map((n) => n.text);
+    expect(notes).toContain(t('vi', 'maxTokensEmptyRetry'));
+    expect(notes).toContain(t('vi', 'maxTokensEmptyLower', { from: 'Medium', to: 'Low' }));
     expect(notes).toContain(t('vi', 'maxTokensEmptyStop'));
-    expect(notes.some((n) => n === t('vi', 'maxTokensEmptyLower', { from: 'High', to: 'High' }))).toBe(false);
+    expect(h.session.messages.filter((m) => m.role === 'assistant')).toHaveLength(0);
   });
 
   it('mức Cao hạ xuống chỉ áp cho phần còn lại CỦA LƯỢT: lần gọi sau khi dùng công cụ vẫn ở mức Cao, lượt mới trở về Max', async () => {

@@ -23,6 +23,9 @@ import quyTrinhVideo from '../../../skills/quy-trinh-video-locaith/SKILL.md';
 import kyLuatAgent from '../../../skills/ky-luat-agent/SKILL.md';
 // (lane:customer-bugs) Ảnh «Trước → Sau» khi làm giao diện; mở khoá công cụ show_before_after.
 import uiTruocSau from '../../../skills/ui-truoc-sau/SKILL.md';
+// (0.7.42) Thiết kế website: hướng thiết kế, token, chữ tiếng Việt, responsive, ảnh thật, trợ năng, SEO và tự kiểm ở ba bề rộng. Dùng được với MỌI model
+// (anh dặn 22/12/2026: model làm website còn kém vì thiếu kỹ năng). Hiến pháp nhắc nạp nó trước khi dựng hoặc làm lại một trang web.
+import thietKeWebsite from '../../../skills/thiet-ke-website/SKILL.md';
 import { skillFromMarkdown, type SkillDef } from './registry';
 
 const RAW: [string, string][] = [
@@ -39,6 +42,7 @@ const RAW: [string, string][] = [
   ['quy-trinh-video-locaith', quyTrinhVideo],
   ['ky-luat-agent', kyLuatAgent], // (lane:loop-guards)
   ['ui-truoc-sau', uiTruocSau],
+  ['thiet-ke-website', thietKeWebsite],
 ];
 
 export function builtinSkills(): SkillDef[] {

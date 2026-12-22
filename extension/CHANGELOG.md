@@ -1,6 +1,18 @@
 # Changelog
 
 
+## 0.7.42 - 2026-12-22
+
+- **Websites come out better: the built-in skill `thiet-ke-website`.** Before writing the first line of HTML/CSS for a new website, landing page or web app screen (or when redesigning one), every model now loads a playbook: settle a design direction in five lines (audience, one clear tone, colours, a font pair, one signature element), avoid the generic "AI look" (purple gradients, three identical cards, emoji icons, made-up figures and testimonials), put colours/type/spacing into tokens first, use fonts that really have Vietnamese glyphs with line heights that do not clip diacritics, design for the phone first with no horizontal scroll, never ship a broken or invented image link, cover accessibility, SEO and speed, and check the page at 390, 768 and 1440 px before reporting done. The system prompt points to it in VS Code and the CLI.
+- **The 835 Market skills are now usable by the assistant itself.** `search_skills` already listed Market skills you had not added, but the model could only ask you to click **Add**, so they were almost never used. Now `load_skill` reads such a skill straight from the package for the conversation at hand: guidance only — nothing is installed, its front matter (`unlocks`, `allowed-tools`) is ignored so it opens no tools and changes no permission, and every action still goes through your permission settings. **Add** still keeps a skill for good, with its extra files.
+- **A model that thinks itself out of space gets a second chance.** When reasoning used up the whole output limit before any answer at Medium or High, the turn now retries once at Low (still at the full limit) instead of stopping. In the Locaith family Medium and High send the same reasoning effort, so Low is the step that actually helps. Real case on 22/12: Locaith-v5.1-flash at Medium spent 32k tokens twice drafting a landing page in its head without writing a file; with the retry at Low it wrote the page. Requests to build a website, landing page or web page also get the full output limit from the first call.
+- Tests: typecheck clean; whole suite 4,355 pass, 6 skipped (299 files). Live check with Locaith-v5.1-flash from one sentence: it loaded `thiet-ke-website`, fell back from Medium to Low once, and built the «Bánh Mì Cô Ba» landing page (`index.html` + `styles.css`) with a clear design direction, Vietnamese fonts, a phone-first layout with no horizontal scroll at 390 px, and click-to-call / Zalo links.
+- Chrome / Edge: no change in this release.
+
+## locaith-cli 0.4.23 - 2026-12-22 (PyPI)
+
+- The built-in skill `thiet-ke-website`, the system-prompt line that points to it, and the retry at Low when reasoning uses up the output limit, as in VS Code 0.7.42. `pip install -U locaith-cli`.
+
 ## 0.7.41 - 2026-12-22
 
 - **Claude Opus 5.6 and Claude Sonnet 5.6; Claude Opus 5.6 is the new default Claude model.** Both are in the built-in Claude list (1M-token context, 128K output, reasoning, images), at the same prices as the 5.5 models: $4 / $20 per million input / output tokens for Opus, $2 / $10 for Sonnet. The default is used when you have not picked a Claude model; a model you picked stays. Claude Opus 5.5 and Claude Sonnet 5.5 stay in the list.

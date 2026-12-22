@@ -35,12 +35,16 @@ export function reasoningReserve(level: ThinkingLevel | undefined): number {
 }
 
 /**
- * (0.7.5) Mức suy luận để thử lại MỘT lần khi suy luận nuốt hết trần đầu ra mà chưa có chữ nào. Chỉ Max/Swarm hạ xuống Cao: ở Max, trần đã là trần đầy đủ
- * (không còn chỗ để nâng) và model như DeepSeek có thể «nghĩ» dài vô hạn; Cao nghĩ ngắn hơn rõ rệt. Từ Cao trở xuống không hạ nữa — ở DeepSeek Trung bình
- * và Cao gửi cùng một mức, hạ không đổi gì mà còn thu nhỏ trần.
+ * (0.7.5) Mức suy luận để thử lại MỘT lần khi suy luận nuốt hết trần đầu ra mà chưa có chữ nào. Max/Swarm hạ xuống Cao: ở Max, trần đã là trần đầy đủ
+ * (không còn chỗ để nâng) và model như DeepSeek có thể «nghĩ» dài vô hạn; Cao nghĩ ngắn hơn rõ rệt.
+ * (0.7.42) Trung bình và Cao hạ thẳng xuống Thấp: ở DeepSeek (họ Locaith) hai mức này gửi CÙNG `reasoning_effort: high`, nên hạ Cao → Trung bình không đổi gì;
+ * Thấp gửi `low` thật. Lần thử lại vẫn ở trần đầy đủ (lần gọi sau một lần chạm trần là `continuation`). Ca thật 22/12/2026: Locaith-v5.1-flash ở mức
+ * Trung bình dựng một landing page — nghĩ hết 32k token hai lần liền (vẽ bố cục, toạ độ icon trong đầu) mà chưa ghi được tệp nào. Thấp trở xuống: không hạ nữa.
  */
 export function lowerReasoningLevel(level: ThinkingLevel | undefined): ThinkingLevel | null {
-  return level === 'max' || level === 'swarm' ? 'high' : null;
+  if (level === 'max' || level === 'swarm') return 'high';
+  if (level === 'high' || level === 'medium') return 'low';
+  return null;
 }
 
 export interface OutputBudgetInput {
@@ -78,6 +82,8 @@ const LONG_FORM_WORDS = [
     'biên bản', 'bien ban', 'đề án', 'de an', 'luận văn', 'luan van', 'giáo trình', 'giao trinh', 'viết sách', 'cuốn sách', 'quyển sách', 'ebook', 'whitepaper', 'dịch toàn bộ', 'dich toan bo',
     'soạn thảo', 'soan thao', 'hợp đồng', 'hop dong', 'kế hoạch chi tiết', 'ke hoach chi tiet', 'changelog đầy đủ', 'tổng hợp đầy đủ', 'phân tích chi tiết', 'phan tich chi tiet',
     // en
+    // (0.7.42) dựng một trang web: HTML + CSS trọn vẹn trong một lần gọi công cụ dài hơn trần lượt thường rất nhiều
+    'landing page', 'website', 'trang web', 'web page', 'webpage',
     'report', 'full document', 'document', 'documentation', 'whole document', 'complete version', 'full version', 'in full', 'long[- ]form', 'write (?:it )?long',
     'continue (?:writing|the (?:report|document|article))', 'next part', 'blog post', 'article', 'essay', 'white ?paper', 'specification', 'spec sheet', 'detailed guide',
     'comprehensive', 'exhaustive', 'thesis', 'book chapter', 'translate the (?:whole|entire)', 'proposal', 'contract', 'detailed plan', 'full changelog',

@@ -54,7 +54,7 @@ Bản **0.5.0** đã đăng lên Marketplace lúc đầu **chưa có** tính nă
 - **Locaith Auto và điều phối nhiều AI** — chọn model **Locaith Auto** để bộ điều phối tự chọn model theo việc (lập kế hoạch hoặc suy luận cao → hạng mạnh, còn lại → cân bằng) trong số các khoá API **bạn đã nhập**; hãng nào bị giới hạn tốc độ hay quá tải thì tự chuyển sang hãng khác và báo cho bạn biết. Chế độ *Dự phòng* / *Tự động* nằm ở Cài đặt → Điều phối nhiều AI (mặc định tắt).
 - **Agent con và workflow kiểu Claude Code** — công cụ `agent` chạy việc ở phiên riêng (ngữ cảnh riêng, công cụ riêng) rồi chỉ báo cáo kết quả; `workflow_run` cho mô hình viết script JavaScript điều phối hàng chục đến hàng trăm agent (tối đa 16 chạy cùng lúc, 1.000 agent mỗi lần). Kết quả trung gian không đi vào ngữ cảnh chính nên không làm "rác" cuộc trò chuyện.
 - **MCP và plugin** — nối server MCP (stdio hoặc HTTP) để thêm công cụ ngoài; plugin gom kỹ năng + agent + lệnh + MCP trong một thư mục (cùng định dạng plugin của Claude Code).
-- **Chợ** — 835 kỹ năng đóng gói sẵn (chỉ gồm kỹ năng có giấy phép cho phép phân phối lại), bấm **Thêm** là mọi model dùng được; kèm thư viện MCP dựng sẵn, plugin và agent.
+- **Chợ** — 835 kỹ năng đóng gói sẵn (chỉ gồm kỹ năng có giấy phép cho phép phân phối lại): trợ lý tự đọc kỹ năng phù hợp cho cuộc trò chuyện đang làm (từ 0.7.42), bấm **Thêm** để giữ hẳn trên máy; kèm thư viện MCP dựng sẵn, plugin và agent.
 - **Bộ đếm token khi suy nghĩ** — số token suy nghĩ chạy trực tiếp cùng đồng hồ giây; cuối lượt hiện số token suy nghĩ thật nếu nhà cung cấp báo.
 - **Giao diện** — logo Locaith chuyển động thay các vòng xoay, màu theo logo (xanh ngọc → tím chàm), bố cục co giãn khi kéo rộng/hẹp khung (cột nội dung rộng dần tới ~1000 px, không tràn ngang ở khung hẹp ~240 px).
 
@@ -190,7 +190,7 @@ Tạo `LOCAITH.md` (lệnh **Tạo tệp hướng dẫn dự án**) ở thư m�
 
 ### Kỹ năng (skills)
 
-Kỹ năng dựng sẵn: `artifacts` (dựng bảng/biểu đồ/trang HTML), `web-research` (nghiên cứu có đối chiếu nguồn), `software-engineering`, `vietnamese-writing`, `data-analysis`, `locaith-brand` (nhận diện thương hiệu Locaith AI cho tài liệu gửi khách), `multi-agent` (điều phối agent con và workflow). Thêm hàng trăm kỹ năng khác bằng một cú bấm trong **Chợ** (xem bên dưới).
+Kỹ năng dựng sẵn: `artifacts` (dựng bảng/biểu đồ/trang HTML), `web-research` (nghiên cứu có đối chiếu nguồn), `software-engineering`, `vietnamese-writing`, `data-analysis`, `locaith-brand` (nhận diện thương hiệu Locaith AI cho tài liệu gửi khách), `multi-agent` (điều phối agent con và workflow), `thiet-ke-website` (mới ở 0.7.42: dựng website, landing page — hướng thiết kế, chữ tiếng Việt không vỡ dấu, responsive, ảnh thật, trợ năng, SEO, tự kiểm ở ba bề rộng màn hình). Thêm hàng trăm kỹ năng khác bằng một cú bấm trong **Chợ** (xem bên dưới).
 
 Thêm kỹ năng của bạn: tạo `.locaith/skills/<tên>/SKILL.md` trong workspace hoặc `~/.locaith/skills/` (cũng quét `.claude/skills`). Định dạng:
 
@@ -224,7 +224,7 @@ Cài đặt (chỉ ở cài đặt người dùng, không đọc từ workspace)
 
 Mở bằng biểu tượng cửa hàng trên thanh tiêu đề của khung chat (hoặc lệnh **Locaith AI: Mở Chợ (kỹ năng, plugin, MCP, agent)**). Có bốn tab:
 
-- **Kỹ năng** — 835 kỹ năng đóng gói sẵn, tìm kiếm không phân biệt dấu, lọc theo nguồn. **Thêm** = giải nén đúng một kỹ năng vào `~/.locaith/skills/<tên>`; **Gỡ** chỉ xoá thư mục do Chợ cài (có tệp đánh dấu `.locaith-market.json`), không bao giờ đụng vào thư mục của bạn. Kỹ năng chỉ vào danh mục dưới dạng *tên + mô tả*; nội dung đầy đủ chỉ nạp khi mô hình gọi `load_skill`, nên thêm nhiều cũng không tốn token. Khi tìm kỹ năng, mô hình còn được gợi ý các kỹ năng trong Chợ chưa thêm để nhờ bạn bấm Thêm (nó không tự cài).
+- **Kỹ năng** — 835 kỹ năng đóng gói sẵn, tìm kiếm không phân biệt dấu, lọc theo nguồn. **Thêm** = giải nén đúng một kỹ năng vào `~/.locaith/skills/<tên>`; **Gỡ** chỉ xoá thư mục do Chợ cài (có tệp đánh dấu `.locaith-market.json`), không bao giờ đụng vào thư mục của bạn. Kỹ năng chỉ vào danh mục dưới dạng *tên + mô tả*; nội dung đầy đủ chỉ nạp khi mô hình gọi `load_skill`, nên thêm nhiều cũng không tốn token. Khi tìm kỹ năng, mô hình thấy cả các kỹ năng trong Chợ chưa thêm và (từ 0.7.42) đọc được thẳng một kỹ năng ấy cho cuộc trò chuyện đang làm: chỉ phần hướng dẫn, không cài gì vào máy, không mở khoá công cụ, mọi thao tác vẫn theo quyền của bạn. Muốn giữ lâu dài (kèm tệp đi kèm) thì bấm Thêm.
 - **Plugin** — cài từ thư mục hoặc từ Git; plugin mới tìm thấy mặc định **tắt** cho tới khi bạn bật.
 - **MCP** — danh sách server, trạng thái, công cụ từng server, công tắc bật/tắt và thư viện dựng sẵn (filesystem, memory, sequential-thinking, playwright, context7).
 - **Agent** — các agent dựng sẵn và agent của bạn.

@@ -30,6 +30,17 @@ export interface MarketResult {
 export const MARKER = '.locaith-market.json';
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,120}$/;
 
+/** (0.7.42) Nội dung một kỹ năng của Chợ, đọc để nạp tạm cho một cuộc trò chuyện (không cài). */
+export interface MarketSkillText {
+  id: string;
+  name: string;
+  description: string;
+  /** Thân SKILL.md, đã bỏ frontmatter. */
+  body: string;
+  /** Các tệp đi kèm (đường dẫn tương đối trong thư mục kỹ năng); chỉ có trên đĩa sau khi người dùng bấm «Thêm». */
+  files: string[];
+}
+
 export class SkillMarket {
   private cache: MarketSkill[] | null = null;
 
@@ -131,6 +142,35 @@ export class SkillMarket {
     }
     await rm(target, { recursive: true, force: true });
     return { ok: true, message: `Đã gỡ kỹ năng "${name}".` };
+  }
+
+  /**
+   * (0.7.42) Đọc SKILL.md của một kỹ năng trong Chợ mà KHÔNG cài: `load_skill` nạp thẳng cho cuộc trò chuyện đang chạy (trước đây mô hình chỉ
+   * được nhờ người dùng bấm «Thêm», nên 835 kỹ năng đóng gói sẵn gần như không bao giờ được dùng). Chỉ trả phần thân: frontmatter, kể cả
+   * `unlocks` / `allowed-tools`, bị bỏ — kỹ năng của Chợ không mở khoá công cụ nào và không đổi quyền. Tìm theo id hoặc tên, không phân biệt hoa thường.
+   */
+  async read(nameOrId: string): Promise<MarketSkillText | null> {
+    const key = String(nameOrId ?? '').trim().toLowerCase();
+    if (!key) return null;
+    const item = (await this.index()).find((s) => s.id === key || String(s.name ?? '').toLowerCase() === key);
+    if (!item) return null;
+    let files: Record<string, Uint8Array>;
+    try {
+      const zip = await readFile(path.join(this.dir, 'skills.zip'));
+      files = unzipSync(new Uint8Array(zip), { filter: (f) => f.name.startsWith(`${item.id}/`) });
+    } catch {
+      return null;
+    }
+    const main = files[`${item.id}/SKILL.md`];
+    if (!main) return null;
+    const text = new TextDecoder().decode(main).replace(/\r\n?/g, '\n');
+    const body = text.replace(/^\uFEFF?---\n[\s\S]*?\n---[ \t]*(\n|$)/, '').trim();
+    if (!body) return null;
+    const extra = Object.keys(files)
+      .filter((n) => !n.endsWith('/') && n !== `${item.id}/SKILL.md` && !n.split('/').includes('..'))
+      .map((n) => n.slice(item.id.length + 1))
+      .sort();
+    return { id: item.id, name: item.name || item.id, description: String(item.description ?? ''), body, files: extra };
   }
 
   /** Tìm trong Chợ (cho mô hình gợi ý "Chợ có kỹ năng X, hãy bấm Thêm"). Không dấu, không phân biệt hoa thường. */

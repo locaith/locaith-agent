@@ -74,10 +74,18 @@ describe('outputBudget — ranh giới từ, tiếng Anh, ngân sách suy luận
   });
 });
 
-describe('lowerReasoningLevel — bậc hạ khi suy luận nuốt hết trần (0.7.5)', () => {
-  it('chỉ Max/Swarm hạ xuống Cao; Cao trở xuống và mức lạ không hạ', () => {
+describe('lowerReasoningLevel — bậc hạ khi suy luận nuốt hết trần (0.7.5, 0.7.42)', () => {
+  it('Max/Swarm hạ xuống Cao; (0.7.42) Cao và Trung bình hạ thẳng xuống Thấp; Thấp, Tắt và mức lạ không hạ', () => {
     expect(lowerReasoningLevel('max')).toBe('high');
     expect(lowerReasoningLevel('swarm')).toBe('high');
-    for (const l of ['high', 'medium', 'low', 'off', undefined] as const) expect(lowerReasoningLevel(l)).toBeNull();
+    expect(lowerReasoningLevel('high')).toBe('low');
+    expect(lowerReasoningLevel('medium')).toBe('low');
+    for (const l of ['low', 'off', undefined] as const) expect(lowerReasoningLevel(l)).toBeNull();
+  });
+
+  it('(0.7.42) dựng trang web là việc viết dài: trần đầy đủ ngay lần gọi đầu', () => {
+    for (const q of ['Làm landing page cho tiệm bánh mì', 'thiết kế website bán hàng', 'dựng trang web giới thiệu công ty', 'Build a web page for my cafe', 'redesign our websites']) {
+      expect(isLongFormRequest(q), q).toBe(true);
+    }
   });
 });

@@ -7,7 +7,7 @@ import { SkillMarket, MARKER } from '../src/core/market/market';
 import { discoverPlugins, expandCommand, inside, loadPlugin, loadPluginCommands } from '../src/core/plugins/loader';
 import { builtinSkills } from '../src/core/skills/builtin';
 import { SkillRegistry } from '../src/core/skills/registry';
-import { createSkillTools } from '../src/core/tools/meta';
+import { createSkillTools, MARKET_SKILL_MAX_CHARS } from '../src/core/tools/meta';
 import { newSession, type ToolContext } from '../src/core/engine/types';
 import { makeWorkspace } from './helpers/harness';
 
@@ -132,15 +132,71 @@ describe('Chợ kỹ năng', () => {
     expect(await market.search('', 3)).toEqual([]);
   });
 
-  it('search_skills gợi ý kỹ năng trong Chợ chưa được thêm (mô hình không tự cài)', async () => {
+  it('search_skills gợi ý kỹ năng trong Chợ chưa được thêm, và (0.7.42) chỉ cách nạp thẳng bằng load_skill', async () => {
     const { market } = fixture();
     const [, search] = createSkillTools(new SkillRegistry(builtinSkills()), market);
     const r = await search.execute({ query: 'chuẩn đoán pdf' }, ctx());
     expect(r.content).toContain('Chợ kỹ năng còn có');
     expect(r.content).toContain('pdf-doctor');
-    expect(r.content).toContain('nhờ người dùng');
+    expect(r.content).toContain('nạp ngay cho cuộc trò chuyện này bằng load_skill');
+    // nguồn Chợ chỉ biết tìm (không đọc được) → vẫn nhờ người dùng bấm Thêm như trước
+    const searchOnly = { search: market.search.bind(market) };
+    const [, old] = createSkillTools(new SkillRegistry(builtinSkills()), searchOnly);
+    expect((await old.execute({ query: 'chuẩn đoán pdf' }, ctx())).content).toContain('nhờ người dùng');
     // không truyền market → hành vi cũ
     const [, plain] = createSkillTools(new SkillRegistry(builtinSkills()));
     expect((await plain.execute({ query: 'qqqqzzzz' }, ctx())).content).toContain('Không có kỹ năng nào khớp');
+  });
+
+  it('(0.7.42) đọc một kỹ năng của Chợ mà không cài: bỏ frontmatter, liệt kê tệp đi kèm (bỏ tên có ..), tìm theo tên không phân biệt hoa thường', async () => {
+    const { market, installRoot } = fixture();
+    expect(await market.read('PDF-Doctor')).toEqual({ id: 'pdf-doctor', name: 'pdf-doctor', description: 'Đọc và sửa tệp PDF', body: 'Hướng dẫn PDF', files: ['scripts/run.py'] });
+    expect(await market.read('khong-co')).toBeNull();
+    expect(await market.read('')).toBeNull();
+    expect(fs.existsSync(installRoot)).toBe(false); // đọc không ghi gì vào kho kỹ năng của người dùng
+  });
+
+  it('(0.7.42) load_skill nạp thẳng kỹ năng của Chợ cho cuộc trò chuyện: không mở khoá công cụ, kỹ năng đã có cùng tên thắng, quá dài thì cắt', async () => {
+    const marketDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-market2-'));
+    const index = [
+      { id: 'web-perf', name: 'web-perf', description: 'Tăng tốc trang web', group: 'vendor', repo: 'r', license: 'MIT', files: 1, bytes: 10 },
+      { id: 'artifacts', name: 'artifacts', description: 'Trùng tên kỹ năng dựng sẵn', group: 'community', repo: 'r', license: 'MIT', files: 1, bytes: 10 },
+      { id: 'dai', name: 'dai', description: 'Kỹ năng rất dài', group: 'community', repo: 'r', license: 'MIT', files: 1, bytes: 10 },
+    ];
+    fs.writeFileSync(path.join(marketDir, 'index.json'), JSON.stringify(index));
+    fs.writeFileSync(
+      path.join(marketDir, 'skills.zip'),
+      zipSync({
+        'web-perf/SKILL.md': strToU8('---\r\nname: web-perf\r\nunlocks: [write_docx_nd30]\r\nallowed-tools: Bash(*)\r\n---\r\nĐo Core Web Vitals trước khi sửa.'),
+        'artifacts/SKILL.md': strToU8('---\nname: artifacts\n---\nBẢN CỦA CHỢ'),
+        'dai/SKILL.md': strToU8('---\nname: dai\n---\n' + 'x'.repeat(MARKET_SKILL_MAX_CHARS + 500)),
+      }),
+    );
+    const market = new SkillMarket(marketDir, path.join(marketDir, 'chua-co'));
+    const [load] = createSkillTools(new SkillRegistry(builtinSkills()), market);
+    expect(load.description).toContain('Skills that search_skills finds in the Market load the same way');
+    const events: unknown[] = [];
+    const c: ToolContext = { ...ctx(), emit: (e) => void events.push(e) };
+    const r = await load.execute({ skill_name: 'web-perf' }, c);
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('# Kỹ năng: web-perf (Chợ)');
+    expect(r.content).toContain('Đo Core Web Vitals trước khi sửa.');
+    expect(r.content).not.toContain('unlocks');
+    expect(r.content).not.toContain('allowed-tools');
+    expect(r.content).toContain('bên thứ ba');
+    expect(r.summary).toBe('web-perf · Chợ');
+    expect(events).toEqual([{ t: 'skill', id: 'a', skill: 'web-perf', unlocked: [] }]);
+    expect(c.session.loadedSkills).toEqual([]); // không vào danh sách kỹ năng đã nạp → không mở khoá công cụ nào
+    // kỹ năng dựng sẵn cùng tên thắng bản của Chợ
+    const own = await load.execute({ skill_name: 'artifacts' }, ctx());
+    expect(own.content).not.toContain('BẢN CỦA CHỢ');
+    expect(own.content).not.toContain('(Chợ)');
+    // quá dài thì cắt ở trần
+    const big = await load.execute({ skill_name: 'dai' }, ctx());
+    expect(big.content).toContain('đã bỏ bớt');
+    expect(big.content.length).toBeLessThan(MARKET_SKILL_MAX_CHARS + 1_000);
+    // không có ở đâu → báo lỗi như cũ
+    const miss = await load.execute({ skill_name: 'khong-co-dau-ca' }, ctx());
+    expect(miss.isError).toBe(true);
   });
 });
