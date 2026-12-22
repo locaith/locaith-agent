@@ -13,6 +13,61 @@
 import type { ABlock, ToolBlock } from '../../src/shared/protocol';
 import { AGENT_TOOLS, GROUPABLE, describeTool } from './toolLabels';
 
+// ── (0.7.43) Loại việc của từng lệnh: dòng nhóm kể «Đọc 19 tệp, chạy 33 lệnh» như Claude Code thay vì «N lệnh gọi công cụ» ──
+
+export type ToolKind = 'read' | 'search' | 'list' | 'run' | 'edit' | 'web' | 'fetch' | 'agent' | 'skill' | 'page' | 'mcp' | 'other';
+/** Số lệnh của một loại; mảng các mục giữ THỨ TỰ XUẤT HIỆN đầu tiên của từng loại trong cụm. */
+export interface KindCount {
+  kind: ToolKind;
+  n: number;
+}
+
+const KIND_OF: Record<string, ToolKind> = {
+  read_file: 'read',
+  grep: 'search',
+  glob: 'search',
+  list_dir: 'list',
+  run_command: 'run',
+  command_output: 'run',
+  command_list: 'run',
+  command_stop: 'run',
+  web_search: 'web',
+  fetch_url: 'fetch',
+  agent: 'agent',
+  workflow_run: 'agent',
+  load_skill: 'skill',
+  search_skills: 'skill',
+  tabs_list: 'page',
+};
+
+/** Loại việc của một lệnh. Sửa/tạo tệp (kể cả lệnh nào có diff) luôn là 'edit' — khớp cách đếm «sửa N tệp» của isFileChange. */
+/** (Tệp này có kiểu `Pick` riêng cho khối — nên khai kiểu đầu vào tường minh.) */
+export type KindInput = { name: string; diff?: ToolBlock['diff'] };
+
+export function toolKind(b: KindInput): ToolKind {
+  if (!!b.diff || b.name === 'edit_file' || b.name === 'write_file') return 'edit'; // = isFileChange
+  const k = KIND_OF[b.name];
+  if (k) return k;
+  if (/^(page_|tab_)/.test(b.name)) return 'page';
+  if (b.name.startsWith('mcp__')) return 'mcp';
+  return 'other';
+}
+
+/** Cộng `n` lệnh loại `kind` vào bảng đếm (loại mới nối vào cuối — giữ thứ tự xuất hiện). */
+export function addKind(list: KindCount[], kind: ToolKind, n = 1): void {
+  if (!(n > 0)) return;
+  const e = list.find((x) => x.kind === kind);
+  if (e) e.n += n;
+  else list.push({ kind, n });
+}
+
+/** Bảng đếm theo loại của một dãy lệnh. */
+export function kindsOf(blocks: readonly KindInput[]): KindCount[] {
+  const out: KindCount[] = [];
+  for (const b of blocks) addKind(out, toolKind(b));
+  return out;
+}
+
 type Pick<T extends ABlock['type']> = Extract<ABlock, { type: T }>;
 export type TextBlockT = Pick<'text'>;
 export type ThinkingBlockT = Pick<'thinking'>;
@@ -36,6 +91,8 @@ export interface ToolSummaryInfo {
   latest?: ToolBlock;
   /** (lane:cc-timeline-ui) Phần của `total` thuộc agent đang chạy (có dòng riêng bên dưới) — để dòng gộp cả cụm không đếm hai lần. */
   liveCalls?: number;
+  /** (0.7.43) Số lệnh theo loại (gồm cả agent đang chạy), theo thứ tự xuất hiện. */
+  kinds?: KindCount[];
 }
 
 export interface WorkStats {
@@ -48,6 +105,8 @@ export interface WorkStats {
   steps: number;
   /** TÃ¡Â»Â« lÃƒÂºc bÃ¡ÂºÂ¯t Ã„â€˜Ã¡ÂºÂ§u lÃ†Â°Ã¡Â»Â£t tÃ¡Â»â€ºi lÃƒÂºc xong (hoÃ¡ÂºÂ·c tÃ¡Â»â€ºi lÃ¡Â»â€¡nh cÃƒÂ´ng cÃ¡Â»Â¥ cuÃ¡Â»â€˜i, vÃ¡Â»â€ºi phiÃƒÂªn cÃ…Â© khÃƒÂ´ng ghi lÃƒÂºc xong). */
   durationMs?: number;
+  /** (0.7.43) Số lệnh theo loại, theo thứ tự xuất hiện («Đọc 19 tệp, chạy 33 lệnh»). Tổng các `n` = `calls`. */
+  kinds?: KindCount[];
 }
 
 export type ActivityRow =
@@ -105,6 +164,7 @@ export function summarizeTools(rest: readonly ToolBlock[], live: readonly ToolBl
     running: running.length > 0,
     latest: running[running.length - 1],
     ...(liveCalls ? { liveCalls } : {}),
+    kinds: kindsOf(all),
   };
 }
 
@@ -343,8 +403,10 @@ function rowStats(r: ActivityRow, s: WorkStats): void {
       s.calls++;
       if (r.block.state === 'error') s.failed++;
       if (isFileChange(r.block)) s.edits++;
+      addKind((s.kinds ??= []), toolKind(r.block));
       return;
     case 'toolgroup':
+      for (const b of r.blocks) addKind((s.kinds ??= []), toolKind(b));
       s.calls += r.blocks.length;
       s.failed += r.blocks.filter((b) => b.state === 'error').length;
       s.edits += r.blocks.filter(isFileChange).length;
@@ -352,6 +414,7 @@ function rowStats(r: ActivityRow, s: WorkStats): void {
     case 'toolsum':
       // (lane:cc-timeline-ui) agent đang chạy có dòng 'agent' riêng trong cùng cụm → đã đếm ở đó, không cộng lại ở đây.
       s.calls += r.info.total - (r.info.liveCalls ?? 0);
+      for (const b of r.info.blocks) addKind((s.kinds ??= []), toolKind(b));
       s.failed += r.info.failed;
       s.edits += r.info.blocks.filter(isFileChange).length;
       return;
@@ -359,10 +422,12 @@ function rowStats(r: ActivityRow, s: WorkStats): void {
       // (lane:cc-timeline-ui) agent con = MỘT lệnh của lượt; lệnh/lỗi bên trong hiện trên dòng agent riêng.
       s.calls += 1;
       s.failed += r.block.state === 'error' ? 1 : 0;
+      addKind((s.kinds ??= []), 'agent');
       return;
     case 'editgroup':
       s.calls += r.blocks.length;
       s.edits += r.blocks.length;
+      addKind((s.kinds ??= []), 'edit', r.blocks.length);
       s.failed += r.blocks.filter((b) => b.state === 'error').length;
       return;
     case 'taskgroup':

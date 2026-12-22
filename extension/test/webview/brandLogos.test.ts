@@ -18,6 +18,8 @@ const INTENTIONAL_MONOGRAM = new Set([
   'monday', 'honeycomb', 'deepwiki', 'slack', 'canva', 'playwright',
   // 0.7.7: các mục thêm ở đợt mở rộng kho (10/11/2026) chưa có logo SVG có giấy phép phân phối lại trong bộ logo đóng gói — hiện monogram (azure-mcp, twilio-docs, slack-community: logo hãng đã gỡ theo yêu cầu chủ thương hiệu).
   'excel-local', 'todoist', 'calendly', 'fireflies', 'granola', 'typeform', 'make', 'n8n-mcp', 'azure-mcp', 'kubernetes', 'pinecone', 'amplitude', 'mixpanel', 'ahrefs', 'semrush', 'klaviyo', 'apollo', 'attio', 'jina', 'apify', 'brightdata', 'duckduckgo', 'brave-search', 'perplexity', 'openai-docs', 'twilio-docs', 'bitrix24-docs', 'xero-local', 'slack-community',
+  // 0.7.43: các mục dựng web thêm 22/12/2026 — bộ logo đóng gói chưa có các thương hiệu này (Next.js DevTools mang logo Vercel, hãng làm ra nó).
+  'shadcn', 'magic-ui', 'mui', 'astro-docs', 'svelte', 'nuxt',
 ]);
 
 /** Plugin tiêu biểu trong chợ chính thức của Anthropic (tên, nguồn) → logo mong đợi. */
@@ -93,7 +95,8 @@ describe('kho logo thương hiệu', () => {
   });
 
   it.skipIf(!HAS_MARKET)('nguồn kỹ năng: hãng có logo, cộng đồng và hãng đã gỡ logo dùng monogram', () => {
-    const noLogo = new Set(['obra-superpowers', 'wshobson-agents', 'twilio-skills']); // twilio-skills: logo Twilio đã gỡ
+    // twilio-skills: logo Twilio đã gỡ. 0.7.43: nguồn mới chưa có logo trong bộ logo đóng gói (Callstack, shadcn) hoặc là kho cá nhân / cộng đồng.
+    const noLogo = new Set(['obra-superpowers', 'wshobson-agents', 'twilio-skills', 'callstack-agent-skills', 'shadcn-ui', 'impeccable', 'ui-ux-pro-max', 'web-quality-skills']);
     for (const src of SKILL_SOURCES) {
       if (noLogo.has(src)) expect(brandFor({ origin: src }), src).toBeUndefined();
       else expect(brandFor({ origin: src }), src).toBeDefined();

@@ -199,7 +199,7 @@ function AgentLines({ rows }: { rows: Parameters<typeof agentRowsOf>[0] }) {
 }
 
 /**
- * (0.6.3 → lane:cc-timeline-ui) Dòng nhóm của một lượt ĐÃ XONG: «[chấm] 22 lệnh gọi công cụ · 2 lỗi · sửa 3 tệp   2 phút 13 giây ⌄».
+ * (0.6.3 → lane:cc-timeline-ui) Dòng nhóm của một lượt ĐÃ XONG: «[chấm] Đọc 12 tệp, chạy 7 lệnh, sửa 3 tệp · 2 lỗi   2 phút 13 giây ⌄» (0.7.43: kể theo loại việc).
  * Bấm để mở lại đúng như lúc đang chạy; mặc định gấp để câu trả lời cuối không bị đẩy xuống dưới một chuỗi dài suy nghĩ / công cụ / chữ xen giữa.
  */
 function WorkSummary({ stats, open, onToggle, rows, live = false }: { stats: WorkStats; open: boolean; onToggle: () => void; rows: Parameters<typeof agentRowsOf>[0]; live?: boolean }) {
@@ -207,7 +207,7 @@ function WorkSummary({ stats, open, onToggle, rows, live = false }: { stats: Wor
   return (
     <div class="act work-sum" role="list">
       <div class={cx('act-row', 'work-row', 'cc-group', open && 'is-open', stats.failed > 0 && 'has-fail')} role="listitem">
-        <RunHead calls={stats.calls} failed={stats.failed} edits={stats.edits} steps={stats.steps} live={live} durationMs={stats.durationMs} open={open} onToggle={onToggle} expandTitle={t('work.expand')} collapseTitle={t('work.collapse')} />
+        <RunHead calls={stats.calls} failed={stats.failed} edits={stats.edits} steps={stats.steps} kinds={stats.kinds} live={live} durationMs={stats.durationMs} open={open} onToggle={onToggle} expandTitle={t('work.expand')} collapseTitle={t('work.collapse')} />
         {!open && <AgentLines rows={rows} />}
       </div>
     </div>
@@ -234,6 +234,7 @@ function ActivityRun({ segs, live, render }: { segs: Segment[]; live: boolean; r
         failed={stats.failed}
         edits={stats.edits}
         steps={stats.steps}
+        kinds={stats.kinds}
         live={live}
         runningTool={latest ? actionName(lang, latest.name) : undefined}
         background={backgroundOf(latest)}

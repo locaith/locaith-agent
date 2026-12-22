@@ -87,6 +87,151 @@
   }
 }
 
+/* ── (0.7.43) chip «+1,7k −102»: tổng thay đổi của phiên (như Claude Code) ─────── */
+/* Bảng tệp neo vào CẢ thanh tiêu đề (không vào chip) để luôn nằm trong khung, kể cả khi chip đứng giữa thanh hẹp. */
+.hdr {
+  position: relative;
+}
+.sd-wrap {
+  position: static;
+  flex: none;
+}
+.sd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: var(--nd-fs-xs);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sd-chip:hover,
+.sd-chip.is-open {
+  background: var(--surface-2, var(--surface-1));
+}
+.sd-chip:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+.sd-add {
+  color: var(--diff-add);
+}
+.sd-del {
+  color: var(--diff-del);
+}
+.sd-pop {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 8px;
+  z-index: 40;
+  width: min(360px, calc(100% - 16px));
+  max-height: min(420px, 70vh);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0 8px;
+  border: 1px solid var(--pop-line);
+  border-radius: 12px;
+  background: var(--pop-bg);
+  box-shadow: var(--pop-shadow);
+  animation: nd-rise 0.12s ease-out;
+}
+.sd-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.sd-title {
+  font-size: var(--nd-fs-sm);
+  font-weight: 600;
+}
+.sd-sub {
+  font-size: var(--nd-fs-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sd-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  min-height: 0;
+}
+.sd-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: var(--nd-fs-sm);
+}
+.sd-file:hover {
+  background: var(--surface-2, var(--surface-1));
+}
+.sd-path {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+  text-align: left;
+  overflow: hidden;
+}
+.sd-path:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.sd-path:not(:disabled):hover .sd-name {
+  text-decoration: underline;
+}
+.sd-name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-faint);
+  font-size: var(--nd-fs-xs);
+}
+.sd-stat {
+  flex: none;
+  font-size: var(--nd-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sd-more,
+.sd-note {
+  margin: 0;
+  padding: 4px 12px 0;
+  font-size: var(--nd-fs-xs);
+  color: var(--fg-faint);
+}
+/* Thanh tiêu đề hẹp: nhường chỗ cho tên cuộc trò chuyện. Vòng quay «đang làm» đã có ở dòng đang xử lý và đồng hồ dưới ô nhập;
+   % ngữ cảnh đã có ở vòng tròn cạnh nút gửi — nên khi có chip thay đổi thì bỏ chip ngữ cảnh trên tiêu đề. */
+@container app (max-width: 520px) {
+  .hdr-busy {
+    display: none;
+  }
+}
+@container app (max-width: 480px) {
+  .hdr:has(.sd-wrap) .meter-chip-wrap {
+    display: none;
+  }
+}
+@container app (max-width: 300px) {
+  .sd-wrap {
+    display: none;
+  }
+}
+
 /* ── menu ⋯ của tin nhắn người dùng ────────────────────────────────────────── */
 .msg-menu {
   position: absolute;

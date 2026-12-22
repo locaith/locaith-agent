@@ -230,6 +230,7 @@ export function App() {
           remote={view.remote}
           context={view.context}
           meter={view.meter}
+          checkpoints={view.checkpoints}
         />
 
         <main class="app-main">

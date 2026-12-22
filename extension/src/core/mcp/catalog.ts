@@ -7,6 +7,9 @@
  *
  * 0.7.7: thêm ~75 mục — Atlassian/Zapier nay đã có OAuth+DCR; Square đổi sang /mcp (hết «chưa hỗ trợ»), Datadog sang /v1/mcp; mục cần khoá API/ID khách hàng của người dùng khai `inputs`
  * (xem CatalogInput); những mục cần OAuth client RIÊNG của người dùng (Google Workspace chính thức, HubSpot) hoặc CIMD (ElevenLabs, MongoDB từ xa) chưa có vì luồng đăng nhập chưa hỗ trợ.
+ *
+ * 0.7.43 (22/12/2026): thêm 7 mục để dựng website — shadcn/ui, Magic UI, MUI, Next.js DevTools (gói npm còn sống, lệnh lấy đúng từ tài liệu chính thức) và tài liệu
+ * Astro, Svelte, Nuxt (địa chỉ từ xa trả 200 + serverInfo khi `initialize`, không cần đăng nhập). Unsplash từ xa có OAuth nhưng không có DCR → chưa thêm.
  */
 
 /**
@@ -132,12 +135,20 @@ export const CATALOG: CatalogEntry[] = [
   http('canva', 'Canva', 'Canva', 'design', 'Tạo và chỉnh thiết kế trên Canva.', 'https://mcp.canva.com/mcp', 'oauth'),
   http('webflow', 'Webflow', 'Webflow', 'design', 'Quản lý site và CMS trên Webflow.', 'https://mcp.webflow.com/mcp', 'oauth'),
   http('wix', 'Wix', 'Wix', 'design', 'Quản lý site Wix.', 'https://mcp.wix.com/mcp', 'oauth'),
+  // (0.7.43) dựng giao diện web — chạy trên máy, không cần tài khoản
+  npx('shadcn', 'shadcn/ui', 'shadcn', 'design', 'Duyệt, tìm và lấy lệnh cài thành phần, block, mẫu từ registry shadcn/ui (và registry riêng khai trong components.json) để dựng giao diện React/Next.js đẹp, nhất quán.', ['shadcn@latest', 'mcp'], { note: 'Registry chuẩn của shadcn/ui không cần cấu hình. Lệnh cài (npx shadcn@latest add …) chạy trong thư mục dự án của bạn.' }),
+  npx('magic-ui', 'Magic UI', 'Magic UI', 'design', 'Thành phần React có hiệu ứng (chữ chạy, nền động, nút, marquee, khung thiết bị…) của Magic UI để làm landing page sinh động; dùng cùng Tailwind CSS.', ['@magicuidesign/mcp@latest']),
+  npx('mui', 'MUI (Material UI)', 'MUI', 'design', 'Tài liệu và ví dụ mã chính thức, đúng phiên bản của Material UI và MUI X ngay trong cuộc trò chuyện.', ['@mui/mcp@latest']),
   // ── Tài liệu & tra cứu (không cần đăng nhập) ──
   http('context7', 'Context7', 'Upstash', 'docs', 'Tài liệu mới nhất của thư viện/framework, ngay trong cuộc trò chuyện.', 'https://mcp.context7.com/mcp', 'none'),
   http('deepwiki', 'DeepWiki', 'Cognition', 'docs', 'Hỏi đáp về mọi kho GitHub công khai.', 'https://mcp.deepwiki.com/mcp', 'none'),
   http('microsoft-learn', 'Microsoft Learn', 'Microsoft', 'docs', 'Tra cứu tài liệu Microsoft, Azure, .NET chính thức.', 'https://learn.microsoft.com/api/mcp', 'none'),
   http('cloudflare-docs', 'Cloudflare Docs', 'Cloudflare', 'docs', 'Tra cứu tài liệu Cloudflare.', 'https://docs.mcp.cloudflare.com/mcp', 'none'),
   http('exa', 'Exa Search', 'Exa', 'search', 'Tìm kiếm web theo ngữ nghĩa.', 'https://mcp.exa.ai/mcp', 'none', { note: 'Gói miễn phí có giới hạn lượt dùng.' }),
+  // (0.7.43) tài liệu framework web chính thức (từ xa, không cần đăng nhập)
+  http('astro-docs', 'Astro Docs', 'Astro', 'docs', 'Tài liệu Astro mới nhất — framework dựng website nội dung và landing page tải nhanh.', 'https://mcp.docs.astro.build/mcp', 'none'),
+  http('svelte', 'Svelte', 'Svelte', 'docs', 'Tài liệu Svelte/SvelteKit chính thức kèm công cụ tự kiểm và gợi ý sửa mã Svelte.', 'https://mcp.svelte.dev/mcp', 'none'),
+  http('nuxt', 'Nuxt', 'Nuxt', 'docs', 'Tài liệu, module, hướng dẫn triển khai và bản phát hành của Nuxt (Vue) chính thức.', 'https://nuxt.com/mcp', 'none'),
   // ── Trình duyệt & tệp (chạy trên máy) ──
   npx('playwright', 'Playwright', 'Microsoft', 'browser', 'Điều khiển một trình duyệt riêng bằng Playwright (mở trang, bấm, chụp ảnh, kiểm thử web).', ['@playwright/mcp@latest']),
   npx('chrome-devtools', 'Chrome DevTools', 'Google', 'browser', 'Điều khiển và kiểm tra một trình duyệt Chrome đang chạy (hiệu năng, mạng, console).', ['chrome-devtools-mcp@latest']),
@@ -165,6 +176,7 @@ export const CATALOG: CatalogEntry[] = [
   http('netlify', 'Netlify', 'Netlify', 'dev', 'Tạo site, triển khai, quản lý biến môi trường và domain trên Netlify qua máy chủ MCP từ xa chính thức; OAuth.', 'https://mcp.netlify.com/mcp', 'oauth'),
   http('railway', 'Railway', 'Railway', 'dev', 'Quản lý dự án, dịch vụ, biến môi trường và triển khai trên Railway qua máy chủ MCP từ xa chính thức; OAuth.', 'https://mcp.railway.com', 'oauth'),
   http('hostinger', 'Hostinger', 'Hostinger', 'dev', 'Quản lý hosting, VPS, domain và DNS trên Hostinger qua máy chủ MCP từ xa chính thức; đăng nhập OAuth.', 'https://mcp.hostinger.com', 'oauth'),
+  npx('next-devtools', 'Next.js DevTools', 'Vercel', 'dev', 'Tài liệu Next.js, chẩn đoán lỗi lúc chạy và trợ giúp nâng cấp cho dự án Next.js (đọc trạng thái từ `next dev` đang chạy).', ['next-devtools-mcp@latest'], { note: 'Mở dự án Next.js và chạy `next dev` để công cụ chẩn đoán đọc được lỗi trực tiếp; phần tài liệu dùng được ngay.' }),
   http('postman', 'Postman', 'Postman', 'dev', 'Workspace, collection, environment và API của Postman qua máy chủ MCP chính thức (chế độ Full; có /minimal và /code).', 'https://mcp.postman.com/mcp', 'oauth'),
   npx('azure-devops', 'Azure DevOps', 'Microsoft', 'dev', 'Work item, repo, pull request, pipeline của Azure DevOps; máy chủ chính thức của Microsoft, bắt buộc truyền tên tổ chức.', ['@azure-devops/mcp'], { note: 'Đăng nhập qua trình duyệt Microsoft ở lần chạy đầu.', inputs: [{ key: '', kind: 'arg', label: 'Tên tổ chức Azure DevOps', help: 'Phần sau dev.azure.com/ trong địa chỉ tổ chức của bạn.' }] }),
   http('render', 'Render', 'Render', 'dev', 'Quản lý dịch vụ web, cơ sở dữ liệu và nhật ký trên Render qua máy chủ MCP chính thức; dùng khoá API dạng Bearer.', 'https://mcp.render.com/mcp', 'key', { note: 'Khoá API Render có toàn quyền theo tài khoản — tạo ở Account Settings → API Keys.', inputs: [{ key: 'Authorization', kind: 'header', label: 'Khoá API Render', help: 'Dán khoá API Render (không cần gõ chữ Bearer).', secret: true, prefix: 'Bearer ' }] }),

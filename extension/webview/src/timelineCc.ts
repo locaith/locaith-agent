@@ -5,13 +5,13 @@
  *  - giờ/ngày: formatClock, formatDayLabel, sameLocalDay, timelineMarks
  *  - dòng công cụ: actionName, toolDescription, writeLineCount, firstLines, countLines
  *  - suy nghĩ: thinkingDuration
- *  - nhóm: runTone, backgroundOf
+ *  - nhóm: runTone, backgroundOf, describeKinds (0.7.43: «Đọc 19 tệp, chạy 33 lệnh»)
  */
 import type { ABlock, TItem, ToolBlock } from '../../src/shared/protocol';
-import type { Lang } from './format';
+import { formatInt, type Lang } from './format';
 import { tOpt } from './i18n';
 import { AGENT_TOOLS, describeTool } from './toolLabels';
-import type { ActivityRow, WorkStats } from './timeline';
+import type { ActivityRow, KindCount, ToolKind, WorkStats } from './timeline';
 
 // ── giờ & ngày ────────────────────────────────────────────────────────────────
 
@@ -289,6 +289,38 @@ export function agentRowsOf(rows: readonly ActivityRow[]): ToolBlock[] {
     }
   }
   return out;
+}
+
+/**
+ * (0.7.43) Dòng nhóm kể việc đã làm như Claude Code: «Đọc 19 tệp, chạy 33 lệnh, sửa 3 tệp» thay vì «55 lệnh gọi công cụ».
+ * Tối đa `maxNamed` loại nhiều lệnh nhất (sửa tệp luôn được nêu — đó là kết quả), xếp theo thứ tự xuất hiện; phần còn lại gộp «N lệnh khác».
+ * Không có loại nào có tên (chỉ toàn lệnh lạ) → chuỗi rỗng: nơi gọi giữ nhãn chung «N lệnh gọi công cụ».
+ */
+export function describeKinds(lang: Lang, kinds: readonly KindCount[] | undefined, maxNamed = 3): string {
+  const list = (kinds ?? []).filter((k) => k.n > 0);
+  const namedAll = list.filter((k) => k.kind !== 'other');
+  if (namedAll.length === 0) return '';
+  const keep = new Set<ToolKind>(
+    namedAll
+      .slice()
+      .sort((a, b) => b.n - a.n)
+      .slice(0, Math.max(1, maxNamed))
+      .map((k) => k.kind),
+  );
+  if (namedAll.some((k) => k.kind === 'edit') && !keep.has('edit')) {
+    const least = namedAll.filter((k) => keep.has(k.kind)).sort((a, b) => a.n - b.n)[0];
+    if (least) keep.delete(least.kind);
+    keep.add('edit');
+  }
+  // Chỉ dư đúng MỘT loại có tên (và không có lệnh lạ): nêu tên nó luôn — «chạy 2 lệnh» rõ hơn «2 lệnh khác», số cụm vẫn vậy.
+  const dropped = namedAll.filter((k) => !keep.has(k.kind));
+  if (dropped.length === 1 && !list.some((k) => k.kind === 'other')) keep.add(dropped[0].kind);
+  const phrase = (kind: ToolKind, n: number): string => tOpt(lang, `sum.${kind}${n === 1 ? '.one' : ''}`, { n: formatInt(n, lang) }) ?? `${kind} ${n}`;
+  const parts = namedAll.filter((k) => keep.has(k.kind)).map((k) => phrase(k.kind, k.n));
+  const other = list.filter((k) => !keep.has(k.kind)).reduce((a, k) => a + k.n, 0);
+  if (other > 0) parts.push(phrase('other', other));
+  const text = parts.join(', ');
+  return text.charAt(0).toLocaleUpperCase(lang === 'vi' ? 'vi-VN' : 'en-US') + text.slice(1);
 }
 
 /** Lệnh đang chạy nền? (đối số `run_in_background` / `background` do model đặt; thiếu = không). */

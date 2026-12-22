@@ -24,6 +24,15 @@ const filter = args.find((a) => !a.startsWith('--'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * (0.7.43) Số lệnh của một dòng nhóm. Dòng nhóm giờ kể theo loại («Chạy 2 lệnh, đọc 7 tệp, tìm kiếm 13 lần · 2 lỗi»): tổng các con số TRƯỚC « · »
+ * là số lệnh (bỏ tiền tố «Đang chạy Lệnh»). Nhãn chung cũ «22 lệnh gọi công cụ» cũng ra 22.
+ */
+const callsIn = (text) => {
+  const head = text.replace(/^(Đang chạy|Running) (Lệnh|Bash|\S+)\s*/, '').split(' · ')[0].replace(/\bonce\b/g, '1');
+  return (head.match(/\d[\d.,]*/g) || []).reduce((a, n) => a + Number(n.replace(/[.,]/g, '')), 0);
+};
+
+/**
  * Kiểm tra DOM thật của cảnh «nhiều việc chạy cùng lúc» (parallel-agents / parallel-narrow): ném lỗi (→ ảnh bị đánh ✘) nếu sai.
  * Một dòng tóm tắt đếm đủ lệnh gọi (gồm cả lệnh của agent con), đúng 3 dòng agent sống, mỗi dòng đúng hai dòng chữ, không tràn ngang,
  * và bộ số «token · lệnh» hiện ở đúng một nơi theo bề ngang (rộng: dòng đầu; hẹp ≤ 520px: đầu dòng hai).
@@ -47,9 +56,9 @@ async function assertParallel(p, tick = false) {
     };
   });
   if (r.agents !== 3) throw new Error(`cần 3 dòng agent sống, thấy ${r.agents}`);
-  if (r.sums.length < 2 || !r.sums.every((s) => /(lệnh gọi công cụ|tool calls)/.test(s))) throw new Error(`dòng tóm tắt sai: ${JSON.stringify(r.sums)}`);
-  if (!/^83 /.test(r.sums[0])) throw new Error(`tổng phải là 83 (80 lệnh + 3 agent; lệnh của agent con hiện trên dòng agent): ${r.sums[0]}`);
-  if (!/^4 /.test(r.sums[1])) throw new Error(`bước hiện tại phải là 4 lệnh: ${r.sums[1]}`);
+  if (r.sums.length < 2) throw new Error(`dòng tóm tắt sai: ${JSON.stringify(r.sums)}`);
+  if (callsIn(r.sums[0]) !== 83) throw new Error(`tổng phải là 83 (80 lệnh + 3 agent; lệnh của agent con hiện trên dòng agent): ${r.sums[0]}`);
+  if (callsIn(r.sums[1]) !== 4) throw new Error(`bước hiện tại phải là 4 lệnh: ${r.sums[1]}`);
   if (r.overflowX > 1) throw new Error(`tràn ngang ${r.overflowX}px`);
   if (r.heights.some((h) => h > 60)) throw new Error(`dòng agent cao hơn hai dòng chữ: ${r.heights.join(',')}`);
   const narrow = r.width <= 520;
@@ -68,6 +77,34 @@ const assertParallelTick = (p) => assertParallel(p, true);
  * (lane:cc-timeline-ui) Cảnh «cc-timeline» gập: đúng 4 dòng nhóm (22 · 54+2 lỗi · 36+2 lỗi · đang chạy), chấm xanh/đỏ/sống đúng màu,
  * dòng agent với bộ số nằm dưới nhóm gập, dòng nén, đường ngăn ngày + giờ, chip đồng hồ dưới ô nhập, placeholder xếp hàng, không tràn ngang.
  */
+/**
+ * (0.7.43) Chip «+1,7k −102» trên thanh tiêu đề: tổng đúng (1.702 / 102), tên cuộc trò chuyện vẫn thấy, bấm mở danh sách tệp (nhiều dòng đổi nhất trước),
+ * danh sách không tràn khỏi khung, không tràn ngang.
+ */
+async function assertSessionDiff(p) {
+  await p.click('.sd-chip');
+  await wait(250);
+  const r = await p.evaluate(() => {
+    const chip = document.querySelector('.sd-chip');
+    const pop = document.querySelector('.sd-pop');
+    const title = document.querySelector('.hdr-title');
+    const app = document.querySelector('.app');
+    const pr = pop ? pop.getBoundingClientRect() : null;
+    return {
+      chip: chip ? chip.textContent : '',
+      files: pop ? [...pop.querySelectorAll('.sd-file .sd-name')].map((e) => e.textContent) : [],
+      titleW: title ? title.getBoundingClientRect().width : 0,
+      inside: pr ? pr.left >= 0 && pr.right <= app.clientWidth + 1 : false,
+      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  if (!/^\+1[,.]7k\s*−102$/.test(r.chip.trim())) throw new Error(`chip sai: ${JSON.stringify(r)}`);
+  if (r.files[0] !== 'engine.ts' || r.files.length !== 4) throw new Error(`danh sách tệp sai: ${JSON.stringify(r)}`);
+  if (r.titleW < 40) throw new Error(`tên cuộc trò chuyện bị ép mất: ${r.titleW}px`);
+  if (!r.inside) throw new Error(`bảng tệp tràn khỏi khung: ${JSON.stringify(r)}`);
+  if (r.overflowX > 1) throw new Error(`tràn ngang ${r.overflowX}px`);
+}
+
 /**
  * (0.7.8) Thông báo «hết dùng thử miễn phí»: «Mua gói» + «Thử lại» nằm DƯỚI chữ và thẳng hàng với chữ, chữ không bị bóp thành cột hẹp, không tràn ngang;
  * bấm «Mua gói» gửi ĐÚNG MỘT `open_external` tới địa chỉ mua gói.
@@ -341,7 +378,8 @@ async function assertPickerSignedOut(p) {
   if (!/tài khoản Locaith|Locaith account/.test(r.nokey)) throw new Error(`dòng chú thích phải nói cần tài khoản Locaith: ${JSON.stringify(r)}`);
   if (!r.logo) throw new Error('mô hình Locaith luôn có logo (quy ước): nhóm Locaith thiếu logo');
   // Như mọi nhà cung cấp chưa có khoá: không liệt kê model để chọn, nhưng dòng chú thích nói rõ bên trong có gì.
-  if (!/Locaith-v5-flash/.test(r.nokey) || !/Locaith-v5-SI/.test(r.nokey)) throw new Error(`dòng chú thích phải nêu hai model Locaith-v5: ${JSON.stringify(r)}`);
+  // (0.7.43) từ 16/12/2026 là Locaith-v5.1-flash / Locaith-v5.1-SI (kiểm cũ còn đòi tên v5 nên báo lỗi oan)
+  if (!/Locaith-v5\.1-flash/.test(r.nokey) || !/Locaith-v5\.1-SI/.test(r.nokey)) throw new Error(`dòng chú thích phải nêu hai model Locaith-v5.1: ${JSON.stringify(r)}`);
   if (r.models.length) throw new Error(`chưa kết nối thì không liệt kê model để chọn: ${JSON.stringify(r.models)}`);
 }
 
@@ -367,10 +405,11 @@ async function assertCcCollapsed(p) {
   });
   if (r.heads.length !== 4) throw new Error(`cần 4 dòng nhóm, thấy ${r.heads.length}: ${JSON.stringify(r.heads)}`);
   const [g22, g54, g36, gLive] = r.heads;
-  if (!/^22 /.test(g22.text) || g22.dot !== 'is-ok') throw new Error(`nhóm 1 phải «22 …» chấm xanh: ${JSON.stringify(g22)}`);
-  if (!/^54 .*2 (lỗi|failed)/.test(g54.text) || g54.dot !== 'is-fail') throw new Error(`nhóm 2 phải «54 … 2 lỗi» chấm đỏ: ${JSON.stringify(g54)}`);
-  if (!/^36 .*2 (lỗi|failed)/.test(g36.text) || g36.dot !== 'is-fail') throw new Error(`nhóm 3 phải «36 … 2 lỗi» chấm đỏ: ${JSON.stringify(g36)}`);
-  if (!/^(Đang chạy|Running) (Lệnh|Bash)/.test(gLive.text) || !/10 /.test(gLive.text) || gLive.dot !== 'is-live') throw new Error(`nhóm đang chạy sai: ${JSON.stringify(gLive)}`);
+  // (0.7.43) dòng nhóm kể theo loại việc: tổng các loại = số lệnh của nhóm
+  if (callsIn(g22.text) !== 22 || !/(Chạy|Ran) 2 /.test(g22.text) || g22.dot !== 'is-ok') throw new Error(`nhóm 1 phải kể 22 lệnh («Chạy 2 lệnh, …») chấm xanh: ${JSON.stringify(g22)}`);
+  if (callsIn(g54.text) !== 54 || !/ · 2 (lỗi|failed)/.test(g54.text) || g54.dot !== 'is-fail') throw new Error(`nhóm 2 phải kể 54 lệnh « · 2 lỗi» chấm đỏ: ${JSON.stringify(g54)}`);
+  if (callsIn(g36.text) !== 36 || !/(sửa|edited) 3 /.test(g36.text) || !/ · 2 (lỗi|failed)/.test(g36.text) || g36.dot !== 'is-fail') throw new Error(`nhóm 3 phải kể 36 lệnh có «sửa 3 tệp» « · 2 lỗi» chấm đỏ: ${JSON.stringify(g36)}`);
+  if (!/^(Đang chạy|Running) (Lệnh|Bash)/.test(gLive.text) || callsIn(gLive.text) !== 10 || gLive.dot !== 'is-live') throw new Error(`nhóm đang chạy sai: ${JSON.stringify(gLive)}`);
   if (!/(Chạy nền|Run in background)/.test(gLive.sub)) throw new Error(`thiếu dòng phụ «Chạy nền»: ${JSON.stringify(gLive)}`);
   if (r.agents.length !== 1 || !/654,9k|654\.9k/.test(r.agents[0].stats) || !/249/.test(r.agents[0].stats) || !/39( phút|m)/.test(r.agents[0].stats)) throw new Error(`dòng agent sai: ${JSON.stringify(r.agents)}`);
   if (r.agents[0].h > 60) throw new Error(`dòng agent cao hơn hai dòng chữ: ${r.agents[0].h}`);
@@ -971,13 +1010,13 @@ const SHOTS = [
     },
   },
   {
+    // (0.7.43) mức suy luận nằm ở chân bảng chọn model (chip gộp «model · mức suy luận»)
     name: '21-think-picker-light-420',
     q: { scenario: 'long', theme: 'light' },
     w: 420,
     h: 820,
     act: async (p) => {
-      const btns = await p.$$('.picker-btn');
-      await btns[2].click();
+      await p.click('.picker-model');
       await wait(250);
     },
   },
@@ -1106,6 +1145,10 @@ const SHOTS = [
   { name: 'cc-2-expanded-bash-sysfont-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1', font: 'system' }, w: 420, h: 900, full: true, act: expandCcGroup(0) },
   { name: 'cc-3-expanded-write-hc-420', q: { scenario: 'cc-timeline', theme: 'hc', expand: '1' }, w: 420, h: 900, full: true, act: expandCcGroup(2) },
   { name: 'cc-compact-open-dark-420', q: { scenario: 'cc-timeline', theme: 'dark', expand: '1' }, w: 420, h: 900, full: true, act: async (p) => { await p.click('.cc-compact-head'); await wait(200); } },
+  // (0.7.43) chip «+1,7k −102» tổng thay đổi của phiên, mở danh sách tệp
+  { name: 'cc-session-diff-dark-420', q: { scenario: 'cc-timeline', theme: 'dark' }, w: 420, h: 700, act: assertSessionDiff },
+  { name: 'cc-session-diff-light-760', q: { scenario: 'cc-timeline', theme: 'light' }, w: 760, h: 700, act: assertSessionDiff },
+  { name: 'cc-session-diff-en-hc-420', q: { scenario: 'cc-timeline', theme: 'hc', lang: 'en' }, w: 420, h: 700, act: assertSessionDiff },
   // ── nhiều việc chạy cùng lúc (0.6.0): dòng tóm tắt «N lệnh gọi công cụ» + dòng agent con sống ──
   { name: 'parallel-agents-dark-420', q: { scenario: 'parallel-agents', theme: 'dark' }, w: 420, h: 900, act: assertParallelTick },
   { name: 'parallel-agents-light-420', q: { scenario: 'parallel-agents', theme: 'light' }, w: 420, h: 900, act: assertParallel },

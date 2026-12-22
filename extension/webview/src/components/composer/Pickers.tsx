@@ -1,4 +1,8 @@
-/** Các bộ chọn dưới ô nhập: model, chế độ quyền, mức suy luận, và đồng hồ ngữ cảnh. */
+/**
+ * Các bộ chọn dưới ô nhập: model (kèm mức suy luận), chế độ quyền, và đồng hồ ngữ cảnh.
+ * (0.7.43) Model và mức suy luận gộp thành MỘT chip như Claude Code («Locaith-v5.1-SI · Vừa»): mức suy luận chọn ở chân bảng model
+ * (hoặc ←/→ khi ô tìm đang trống). Thanh dưới ô nhập bớt một nút nên không còn tràn xuống hàng thứ hai.
+ */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ModelInfo, PermissionMode, ProviderSummary, ThinkingLevel, ViewState } from '../../../../src/shared/protocol';
 import { PICKER_THINKING_LEVELS } from '../../../../src/shared/protocol';
@@ -66,6 +70,17 @@ export function ModelPicker({ view, open, onToggle, onClose }: { view: ViewState
   const current = view.providers.find((p) => p.id === view.provider);
   const currentModel = current?.models.find((m) => m.id === view.model);
   const label = currentModel?.label ?? (view.model || t('composer.noProvider'));
+  // (0.7.43) mức suy luận nằm chung chip với model
+  const level = view.thinkingLevel;
+  const levelIdx = PICKER_THINKING_LEVELS.indexOf(level);
+  const levelLabel = t(`think.${level}` as I18nKey);
+  const setLevel = (l: ThinkingLevel) => {
+    if (l !== level) post({ type: 'set_thinking', level: l });
+  };
+  const stepLevel = (d: 1 | -1) => {
+    const from = levelIdx < 0 ? PICKER_THINKING_LEVELS.indexOf('medium') : levelIdx;
+    setLevel(PICKER_THINKING_LEVELS[Math.min(PICKER_THINKING_LEVELS.length - 1, Math.max(0, from + d))]);
+  };
 
   // Danh sách phẳng các model chọn được (theo bộ lọc) để điều hướng bằng phím.
   const groups = useMemo(() => {
@@ -112,24 +127,45 @@ export function ModelPicker({ view, open, onToggle, onClose }: { view: ViewState
   useEffect(() => nav.setActive(0), [filter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let runningIdx = -1;
+  // ←/→ đổi mức suy luận khi ô tìm đang trống (có chữ thì ←/→ vẫn di chuyển con trỏ như thường).
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !filter && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      stepLevel(e.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    nav.onKeyDown(e);
+  };
+  const chipTitle = t('model.chipTitle', { model: label, level: levelLabel });
 
   return (
     <div class="picker" ref={rootRef}>
       <button
         type="button"
         class={cx('picker-btn', 'picker-model', open && 'is-open')}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
-        title={t('model.title')}
+        title={chipTitle}
+        aria-label={chipTitle}
         onClick={onToggle}
       >
         {current ? <ProviderBadge id={current.id} label={current.label} size={16} /> : <Icon name="cpu" size={15} />}
         <span class="picker-text">{label}</span>
+        {level !== 'off' && (
+          <span class={cx('picker-effort', level === 'max' && 'is-max')} aria-hidden="true">
+            <span class="think-bars think-bars-sm">
+              {[0, 1, 2, 3].map((n) => (
+                <i key={n} class={cx(n < Math.max(1, levelIdx) && 'on')} />
+              ))}
+            </span>
+            <span class="picker-effort-label">{levelLabel}</span>
+          </span>
+        )}
         <Icon name="chevron-down" size={13} class="picker-caret" />
       </button>
 
       {open && (
-        <div class="popover popover-model" role="dialog" aria-label={t('model.title')} onKeyDown={nav.onKeyDown}>
+        <div class="popover popover-model" role="dialog" aria-label={t('model.title')} onKeyDown={onKeyDown}>
           <div class="popover-search">
             <Icon name="search" size={14} />
             <input
@@ -227,6 +263,28 @@ export function ModelPicker({ view, open, onToggle, onClose }: { view: ViewState
               </button>
             )}
             {count === 0 && trimmed && <div class="popover-empty">{t('model.empty')}</div>}
+          </div>
+          <div class="model-effort">
+            <div class="model-effort-head">
+              <span class="model-effort-title">{t('think.title')}</span>
+              <span class="model-effort-hint">{t('model.effortHint')}</span>
+            </div>
+            <div class="effort-seg" role="radiogroup" aria-label={t('think.title')}>
+              {PICKER_THINKING_LEVELS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  role="radio"
+                  aria-checked={l === level}
+                  class={cx('effort-opt', l === level && 'is-on')}
+                  title={t(`think.${l}.desc` as I18nKey)}
+                  onClick={() => setLevel(l)}
+                >
+                  {t(`think.${l}` as I18nKey)}
+                </button>
+              ))}
+            </div>
+            <div class="model-effort-desc">{t(`think.${level}.desc` as I18nKey)}</div>
           </div>
         </div>
       )}
@@ -336,79 +394,7 @@ export function SwarmToggle({ view }: { view: ViewState }) {
   );
 }
 
-export function ThinkingPicker({ view, open, onToggle, onClose }: { view: ViewState; open: boolean; onToggle: () => void; onClose: () => void }) {
-  const { t } = useApp();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  useDismiss(rootRef, open, onClose);
-
-  const levels = PICKER_THINKING_LEVELS;
-  const choose = (i: number) => {
-    post({ type: 'set_thinking', level: levels[i] as ThinkingLevel });
-    onClose();
-  };
-  const nav = useListNav(levels.length, levels.indexOf(view.thinkingLevel), choose);
-
-  useEffect(() => {
-    if (open) {
-      nav.setActive(Math.max(0, levels.indexOf(view.thinkingLevel)));
-      window.setTimeout(() => popRef.current?.focus(), 0);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  return (
-    <div class="picker" ref={rootRef}>
-      <button
-        type="button"
-        class={cx('picker-btn', open && 'is-open', view.thinkingLevel !== 'off' && 'is-accent')}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        title={`${t('think.title')}: ${t(`think.${view.thinkingLevel}` as I18nKey)}`}
-        onClick={onToggle}
-      >
-        <Icon name="lightbulb" size={15} />
-        <span class="picker-text picker-label-opt">
-          {t(`think.${view.thinkingLevel}` as I18nKey)}
-        </span>
-        <Icon name="chevron-down" size={13} class="picker-caret picker-caret-opt" />
-      </button>
-      {open && (
-        <div class="popover popover-small" role="listbox" aria-label={t('think.title')} tabIndex={-1} ref={popRef} onKeyDown={nav.onKeyDown}>
-          <div class="popover-title">{t('think.title')}</div>
-          {levels.map((l, i) => (
-            <button
-              key={l}
-              type="button"
-              role="option"
-              aria-selected={l === view.thinkingLevel}
-              class={cx('opt-row', l === view.thinkingLevel && 'is-selected', i === nav.active && 'is-active')}
-              onMouseMove={() => nav.setActive(i)}
-              onClick={() => choose(i)}
-            >
-              <span class="opt-icon">
-                {l === 'swarm' ? (
-                  <Icon name="network" size={15} class="think-swarm" />
-                ) : (
-                  <span class="think-bars" aria-hidden="true">
-                    {[0, 1, 2, 3].map((n) => (
-                      <i key={n} class={cx(n < i && 'on')} />
-                    ))}
-                  </span>
-                )}
-              </span>
-              <span class="opt-main">
-                <span class="opt-name">{t(`think.${l}` as I18nKey)}</span>
-                <span class="opt-desc">{t(`think.${l}.desc` as I18nKey)}</span>
-              </span>
-              <span class="opt-check">{l === view.thinkingLevel && <Icon name="check" size={14} />}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+// (0.7.43) ThinkingPicker riêng đã gộp vào ModelPicker (chip «model · mức suy luận» + chân bảng chọn mức).
 
 // ── Đồng hồ ngữ cảnh ────────────────────────────────────────────────────────
 

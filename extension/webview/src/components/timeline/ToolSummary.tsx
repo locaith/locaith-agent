@@ -40,6 +40,7 @@ function ToolSummaryView({ info, flat = false }: { info: ToolSummaryInfo; flat?:
         expandTitle={t('par.expand')}
         collapseTitle={t('par.collapse')}
         countClass="par-sum-count"
+        kinds={info.kinds}
       />
       {open && (
         <div class="tool-group-body" role="list">

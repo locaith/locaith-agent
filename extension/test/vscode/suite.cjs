@@ -387,8 +387,8 @@ async function testMediaPreview(api) {
       });
       assert.strictEqual(info.w, 1280, `Video phải giải mã được (H.264): ${JSON.stringify(info)}`);
       assert.ok(info.dur > 3.5 && info.dur < 4.5, `Thời lượng video ~4 giây: ${info.dur}`);
-      // (lane:cc-timeline-ui) dòng nhóm của lượt đã xong: «[chấm] 2 lệnh gọi công cụ   1 phút 15 giây ⌄» (không còn «Đã làm việc …»).
-      assert.match(info.work, /lệnh gọi công cụ|tool calls?/);
+      // (lane:cc-timeline-ui) dòng nhóm của lượt đã xong: «[chấm] Đọc 1 tệp, chạy 1 lệnh   1 phút 15 giây ⌄» (0.7.43: kể theo loại việc; lệnh lạ thì «N lệnh gọi công cụ»).
+      assert.match(info.work, /lệnh gọi công cụ|tool calls?|\d+ (tệp|lệnh|lần)|\d+ (files?|commands?|times)|once/);
       assert.ok(info.folded, 'Lượt đã xong phải gấp quá trình làm việc');
       await sleep(400);
       await shot('09-media-preview');

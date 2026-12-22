@@ -1505,6 +1505,10 @@ button.chip-main:hover {
 .picker-btn.is-danger {
   color: var(--danger);
 }
+/* (0.7.43) chip model mang thêm mức suy luận: khung rộng cho đủ tên model (các mốc hẹp bên dưới vẫn thu lại như cũ) */
+.picker-model {
+  max-width: 300px;
+}
 .picker-text {
   min-width: 0;
   overflow: hidden;
@@ -1843,6 +1847,109 @@ button.chip-main:hover {
 }
 .think-bars i.on {
   background: var(--accent-text);
+}
+
+/* (0.7.43) mức suy luận nằm trong chip model: vạch nhỏ + nhãn mờ («Locaith-v5.1-SI ▮▮ Vừa»), như «Opus 5.6 Max» của Claude Code */
+.picker-effort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--fg-faint);
+}
+.picker-btn:hover .picker-effort,
+.picker-btn.is-open .picker-effort {
+  color: var(--fg-muted);
+}
+.picker-effort.is-max {
+  color: var(--accent-text);
+}
+.picker-effort-label {
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+.think-bars-sm {
+  gap: 1.5px;
+  height: 10px;
+}
+.think-bars-sm i {
+  width: 2px;
+}
+.think-bars-sm i:nth-child(1) {
+  height: 4px;
+}
+.think-bars-sm i:nth-child(2) {
+  height: 6px;
+}
+.think-bars-sm i:nth-child(3) {
+  height: 8px;
+}
+.think-bars-sm i:nth-child(4) {
+  height: 10px;
+}
+@container app (max-width: 470px) {
+  .picker-effort-label {
+    display: none;
+  }
+}
+/* chân bảng chọn model: chọn mức suy luận (←/→ khi ô tìm trống) */
+.model-effort {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.model-effort-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--nd-fs-xs);
+}
+.model-effort-title {
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+.model-effort-hint {
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+.effort-seg {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+.effort-opt {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  text-align: center;
+  border-radius: 7px;
+  font-size: var(--nd-fs-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.effort-opt:hover {
+  color: var(--fg);
+}
+.effort-opt.is-on {
+  background: var(--pop-bg);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line-soft);
+}
+.effort-opt:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.model-effort-desc {
+  margin-top: 5px;
+  font-size: var(--nd-fs-xs);
+  color: var(--fg-faint);
 }
 .popover-ctx {
   right: 0;

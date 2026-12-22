@@ -28,7 +28,7 @@ import { Icon } from '../Icons';
 import { Spinner } from '../ui';
 import { AgentChip } from './AgentChip';
 import { RunClock } from './RunClock'; // (lane:cc-timeline-ui)
-import { ContextMeter, ModelPicker, ModePicker, SwarmToggle, ThinkingPicker } from './Pickers';
+import { ContextMeter, ModelPicker, ModePicker, SwarmToggle } from './Pickers';
 import { isModeCycleKey, nextMode } from '../../modeCycle'; // (lane:perm-rules)
 
 /** Ảnh đầu vào tối đa (trước khi thu nhỏ); sau khi thu nhỏ vẫn phải ≤ MAX_IMAGE_BYTES (host từ chối ảnh > 5 MB). */
@@ -38,7 +38,7 @@ const MAX_TEXTAREA_PX = 260;
 /** Quá hạn này mà host chưa trả lời thì thôi chờ (để chip "đang đọc" không chặn việc gửi mãi). */
 const DOC_READ_TIMEOUT_MS = 120_000;
 
-type PickerId = 'model' | 'mode' | 'think' | 'ctx';
+type PickerId = 'model' | 'mode' | 'ctx'; // (0.7.43) mức suy luận nằm trong bảng chọn model
 
 /** Tệp đang chờ host đọc thành chữ. */
 interface ReadingDoc {
@@ -966,7 +966,6 @@ export function Composer({ view }: { view: ViewState }) {
             />
             <ModelPicker view={view} open={picker === 'model'} onToggle={() => togglePicker('model')} onClose={closePicker} />
             <ModePicker view={view} open={picker === 'mode'} onToggle={() => togglePicker('mode')} onClose={closePicker} />
-            <ThinkingPicker view={view} open={picker === 'think'} onToggle={() => togglePicker('think')} onClose={closePicker} />
             <SwarmToggle view={view} />
             <AgentChip view={view} />
             <RunClock view={view} /> {/* (lane:cc-timeline-ui) đồng hồ + thời gian chạy của lượt, chỉ khi đang chạy */}

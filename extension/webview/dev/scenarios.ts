@@ -873,6 +873,18 @@ export function ccTimelineState(opts: { working?: boolean } = {}): ViewState {
     thinkingLevel: 'max',
     context: { usedTokens: 412_000, limitTokens: 1_000_000 },
     remote: { enabled: true, signedIn: true, relay: 'online', devices: 1, streams: 1 },
+    // (0.7.43) chip «+1,7k −102» trên thanh tiêu đề: tổng thay đổi của phiên
+    checkpoints: [
+      {
+        promptId: 'u1',
+        files: [
+          { rel: 'src/core/engine/engine.ts', kind: 'edit', added: 1612, removed: 99 },
+          { rel: 'src/core/engine/extensions/gate.ts', kind: 'create', added: 58, removed: 0 },
+          { rel: 'src/core/engine/extensions/index.ts', kind: 'create', added: 23, removed: 0 },
+          { rel: 'src/utils/formatMoney.ts', kind: 'edit', added: 9, removed: 3 },
+        ],
+      },
+    ],
     transcript: [
       { kind: 'user', id: 'u0', text: '"locaith-ai-sao-luu-em-day-san-pham-extension-chrome-len-kho-2026-11-06.json" thằng Locaith-v5-flash vừa cải thiện rất nhiều thứ cho anh, em kiểm lại và cập nhật hết cho anh nhé.', attachments: [], ts: yesterday(1, 27) },
       {

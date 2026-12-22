@@ -114,7 +114,7 @@ Mỗi phần một ý; tiêu đề phần nói lợi ích cụ thể («Giao tro
 - Dự án có sẵn: theo đúng stack đó. Tailwind: đưa token vào `theme.extend` (Tailwind v3) hoặc `@theme` (Tailwind v4) thay vì rải mã màu tuỳ ý trong class.
 - Trang mới, đơn giản, cần xem ngay: `index.html` + `styles.css` (+ `main.js` nếu cần), không cần build. Nhiều trang, nhiều thành phần: Vite cùng framework người dùng quen.
 - Bộ thành phần có sẵn (shadcn/ui, Radix…) chỉ dùng khi dự án đã có; đừng kéo cả hệ thống vào một landing page.
-- Cần hướng dẫn sâu hơn (Tailwind, Next.js, responsive, trợ năng, hệ thống thiết kế…): `search_skills` với từ khoá rồi `load_skill` kỹ năng phù hợp, kể cả kỹ năng trong Chợ.
+- Cần hướng dẫn sâu hơn: bản có Chợ kỹ năng cho `load_skill` thẳng theo tên, không cần cài — `frontend-design` hoặc `impeccable` (hướng thẩm mỹ, rà soát và đánh bóng giao diện), `ui-ux-pro-max` (phong cách, bảng màu, cặp font theo ngành), `shadcn` (dự án React đã dùng shadcn/ui), `tailwind-design-system` (Tailwind v4), `web-quality-audit`, `accessibility`, `seo`, `core-web-vitals` (chất lượng trang). Việc khác (Next.js, Vue, Astro, hoạt ảnh…): `search_skills` với từ khoá rồi `load_skill` kỹ năng phù hợp. Không tìm thấy thì cứ làm theo kỹ năng này.
 
 ## 12. Tự kiểm — BẮT BUỘC trước khi báo xong
 

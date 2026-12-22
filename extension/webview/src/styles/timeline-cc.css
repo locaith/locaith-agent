@@ -76,11 +76,9 @@ body.vscode-high-contrast-light .app {
 .cc-head {
   align-items: flex-start;
 }
+/* (0.7.43) chữ chảy liền (không flex): dòng dài xuống hàng giữa các chữ, dấu « · » dính vào chữ đứng trước thay vì rơi xuống đầu hàng mới. */
 .cc-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 0;
+  display: block;
   min-width: 0;
   font-size: var(--nd-fs-sm);
   line-height: var(--nd-lh-ui);
@@ -94,8 +92,10 @@ body.vscode-high-contrast-light .app {
 .cc-now {
   color: var(--fg);
 }
+/* (0.7.43) dòng nhóm kể theo loại việc («Đọc 19 tệp, chạy 33 lệnh, sửa 3 tệp») có thể dài: được xuống dòng giữa các cụm, không tràn ngang. */
 .cc-count {
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
 }
 .cc-fail {
   color: var(--danger);

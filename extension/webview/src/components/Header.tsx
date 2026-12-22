@@ -4,6 +4,8 @@ import { LoSpinner } from './Brand';
 import { LogoMark } from './Icons';
 import { RemoteToggle } from './RemoteView';
 import { MeterChip } from './MeterChip'; // (lane:sessions-ux)
+import { SessionDiff } from './SessionDiff'; // (0.7.43)
+import type { CheckpointTurn } from '../../../src/shared/checkpoints';
 import type { RemoteView, SessionMeterView, ViewState } from '../../../src/shared/protocol';
 
 export type Screen = 'chat' | 'settings' | 'history' | 'market';
@@ -20,6 +22,7 @@ export function Header({
   remote,
   context,
   meter,
+  checkpoints,
 }: {
   title: string;
   screen: Screen;
@@ -34,6 +37,8 @@ export function Header({
   /** (lane:sessions-ux) Chip «ngữ cảnh 38%» + chi phí ước tính. */
   context?: ViewState['context'];
   meter?: SessionMeterView;
+  /** (0.7.43) Checkpoint từng lượt → chip «+1,7k −102» tổng thay đổi của phiên. */
+  checkpoints?: CheckpointTurn[];
 }) {
   const { t, platform } = useApp();
   const inChat = screen === 'chat';
@@ -51,6 +56,7 @@ export function Header({
       <h1 class="hdr-title" title={heading}>
         {heading}
       </h1>
+      {inChat && <SessionDiff checkpoints={checkpoints} />}
       {inChat && <MeterChip context={context} meter={meter} />}
       {running && inChat && (
         <span class="hdr-busy" role="status" aria-label={t('app.assistantBusy')}>

@@ -43,7 +43,7 @@ export function AgentChip({ view }: { view: ViewState }) {
         onClick={() => setOpen((v) => !v)}
       >
         {liveN > 0 ? <LoSpinner size={14} /> : <Icon name="bot" size={15} />}
-        <span class="agent-count">{t('agent.chip', { n })}</span>
+        <span class="agent-count">{t(n === 1 ? 'agent.chip.one' : 'agent.chip', { n })}</span>
       </button>
       {open && (
         <div class="popover agent-pop" role="dialog" aria-label={t('agent.chip.done')}>

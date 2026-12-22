@@ -47,17 +47,23 @@ Kích thước ở Remote (`src/core/remote/sanitize.ts`): `output` ≤ 2000 (gi
 
 ## 2. Dòng nhóm (A) — `RunHead`
 
-Đầu vào: `calls`, `failed`, `edits`, `steps`, `live`, `runningTool?` (tên hành động), `background?`, `durationMs?`, `open`.
+Đầu vào: `calls`, `failed`, `edits`, `steps`, `kinds?` (0.7.43), `live`, `runningTool?` (tên hành động), `background?`, `durationMs?`, `open`.
+
+(0.7.43) Dòng nhóm **kể việc đã làm theo loại** như Claude Code («Read 19 files, ran 33 commands») — `describeKinds(lang, kinds)`; chỉ khi không có
+loại nào có tên mới về nhãn chung «N lệnh gọi công cụ · sửa K tệp».
 
 ```
-[●] 22 lệnh gọi công cụ                                   23 phút ⌄
-[●] 54 lệnh gọi công cụ · 2 lỗi                            12 phút ⌄      ← chấm ĐỎ khi failed > 0
-[●] 36 lệnh gọi công cụ · 2 lỗi · sửa 3 tệp                11 phút ⌄      ← «sửa N tệp» xanh ngọc (giữ của Locaith)
-[●] Đang chạy Lệnh · 10 lệnh gọi công cụ                          ⌄      ← live: chấm xám nhấp nháy, «Đang chạy …» màu chữ chính
+[●] Chạy 2 lệnh, đọc 7 tệp, tìm kiếm 13 lần                23 phút ⌄
+[●] Đọc 18 tệp, tìm kiếm 35 lần, giao việc cho 1 agent con · 2 lỗi   12 phút ⌄   ← chấm ĐỎ khi failed > 0
+[●] Đọc 11 tệp, tìm kiếm 20 lần, sửa 3 tệp, chạy 2 lệnh · 2 lỗi      11 phút ⌄
+[●] Đang chạy Lệnh · Đọc 3 tệp, tìm kiếm 6 lần, chạy 1 lệnh        ⌄      ← live: chấm xám nhấp nháy, «Đang chạy …» màu chữ chính
     Chạy nền                                                              ← dòng phụ khi lệnh đang chạy nền
 ```
 
 * `calls` = số lệnh **của lượt** (mỗi agent con = 1). Số lệnh bên trong agent KHÔNG cộng vào (khớp ảnh «54 tool calls · 2 failed» + agent «249 tools»).
+* `kinds` (0.7.43) = bảng đếm theo loại `toolKind(block)` (read · search · list · run · edit · web · fetch · agent · skill · page · mcp · other), theo thứ tự xuất hiện; tổng các `n` = `calls`.
+  `describeKinds`: tối đa 3 loại nhiều lệnh nhất, **sửa tệp luôn được nêu**, xếp theo thứ tự xuất hiện; phần còn lại gộp «N lệnh khác» (dư đúng một loại có tên thì nêu tên nó);
+  tiếng Anh dùng khoá `.one` khi n = 1 («read 1 file», «searched once»). Rê chuột lên chữ: bảng đủ mọi loại (`describeKinds(lang, kinds, 99)`).
 * Màu chấm: `runTone(stats, live)` → `fail` nếu `failed > 0` (kể cả đang chạy), `live` nếu đang chạy, `ok` còn lại.
 * Thời lượng bên phải: `formatDurationShort` (dưới 1 phút: «48 giây»/«48s»; từ 1 phút: «23 phút»/«23m»; từ 1 giờ: «1 giờ 12 phút»/«1h 12m»). Ẩn ở khung ≤ 320 px.
 * Chevron: `chevron-down` khi gập, `chevron-up` khi mở (lucide `ChevronDown`/`ChevronUp`, 14 px, opacity 0,7).
@@ -166,6 +172,9 @@ Khung viền mảnh 1 px bo 14 px, nền `surface-2`; chip đính kèm ở đầ
 | `runTone(stats, live)` | → `'ok'\|'fail'\|'live'` | màu chấm nhóm |
 | `backgroundOf(block)` | → boolean | `args.run_in_background`/`background === true` |
 | `agentRowsOf(rows)` | → ToolBlock[] | mọi agent trong cụm (đi xuyên nhóm), không trùng |
+| `toolKind(block)`, `kindsOf(blocks)`, `addKind(list, kind, n)` (timeline.ts, 0.7.43) | → loại / `KindCount[]` | đếm lệnh theo loại, giữ thứ tự xuất hiện |
+| `describeKinds(lang, kinds, maxNamed = 3)` (0.7.43) | → string | «Đọc 19 tệp, chạy 33 lệnh, sửa 3 tệp»; rỗng khi chỉ toàn lệnh lạ |
+| `sessionChanges(checkpoints)` (rewindMath.ts, 0.7.43) | → `{added, removed, files[]}` | chip «+1,7k −102» trên thanh tiêu đề: cộng lượt chưa hoàn tác, tệp nhiều dòng đổi nhất trước, lượt đầu tiên của tệp để mở diff |
 | `runningSince(view)` | → number\|undefined | mốc đồng hồ ô nhập |
 | `formatCompact(n, lang)` (format.ts) | | «654,9k» / «654.9k», «1,3M» |
 | `formatInt(n, lang)` | | «1.284» / «1,284» |
