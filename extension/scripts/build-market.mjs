@@ -9,11 +9,14 @@
 //     chính kỹ năng (0.7.43: các kỹ năng Apache-2.0 của anthropics/skills nay được nhận, bản quyền riêng vẫn bị loại); không có thì lấy giấy phép của repo;
 //   • loại kỹ năng "proprietary / xem LICENSE.txt / (A)GPL / phi thương mại";
 //   • loại ~830 wrapper tự sinh của Composio ("Automate X tasks via Rube MCP") — không phải kỹ năng thật;
-//   • chỉ chép tệp văn bản ≤150 KB (SKILL.md, tài liệu, script nhỏ, LICENSE), tối đa 600 KB mỗi kỹ năng; bỏ ảnh/PDF/font/nhị phân.
+//   • chỉ chép tệp văn bản ≤150 KB (SKILL.md, tài liệu, script nhỏ, LICENSE), tối đa 600 KB mỗi kỹ năng; bỏ ảnh/PDF/font/nhị phân;
+//   • (0.7.45) bỏ tệp có chuỗi trông như khoá bí mật (secret-scan.mjs; khớp ở SKILL.md thì bỏ cả kỹ năng): Marketplace quét cả bên trong
+//     skills.zip và không duyệt cả bản nếu thấy — 0.7.43/0.7.44 bị chặn vì SAS giả trong một tệp test của kỹ năng.
 import { zipSync, strToU8 } from 'fflate';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findSecrets, looksBinary } from './secret-scan.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -144,7 +147,23 @@ function collectFiles(skillDir) {
   return { keep, total };
 }
 
-const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').slice(0, 100);
+/**
+ * (0.7.45) Tách các tệp trông như chứa khoá bí mật ra khỏi danh sách đóng gói của một kỹ năng (thuần tuý trừ `read`, test được).
+ * `read(f)` trả bytes của tệp. Khớp ở SKILL.md → `dropSkill` (bỏ cả kỹ năng: không sửa nội dung của người khác).
+ */
+export function dropSecretFiles(keep, read) {
+  const clean = [];
+  const flagged = [];
+  for (const f of keep) {
+    const bytes = read(f);
+    const hits = looksBinary(bytes) ? [] : findSecrets(Buffer.from(bytes).toString('utf8'));
+    if (hits.length) flagged.push({ rel: f.rel, rules: [...new Set(hits.map((h) => h.rule))] });
+    else clean.push(f);
+  }
+  return { clean, flagged, dropSkill: flagged.some((f) => f.rel === 'SKILL.md') };
+}
+
+const slug =(s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').slice(0, 100);
 
 // ── chạy ───────────────────────────────────────────────────────────────────────
 export function main(args = process.argv.slice(2)) {
@@ -162,7 +181,8 @@ if (!existsSync(manifestPath)) throw new Error(`Không thấy ${manifestPath}. D
 const rows = parseCsv(readFileSync(manifestPath, 'utf8'));
 console.log(`Manifest: ${rows.length} dòng từ ${SRC}`);
 
-const stats = { total: rows.length, noDir: 0, composio: 0, restricted: 0, unlicensed: 0, noLicenseText: 0, dup: 0, ok: 0 };
+const stats = { total: rows.length, noDir: 0, composio: 0, restricted: 0, unlicensed: 0, noLicenseText: 0, dup: 0, secretSkills: 0, secretFiles: 0, ok: 0 };
+const secretDropped = [];
 const picked = [];
 for (const r of rows) {
   const parts = r.DuongDan.split(/[\\/]/);
@@ -205,8 +225,13 @@ const zipEntries = {};
 const index = [];
 const reposUsed = new Map();
 for (const p of finalList) {
-  const { keep, total } = collectFiles(p.skillDir);
-  if (!keep.some((f) => f.rel === 'SKILL.md')) continue;
+  const collected = collectFiles(p.skillDir);
+  if (!collected.keep.some((f) => f.rel === 'SKILL.md')) continue;
+  const { clean: keep, flagged, dropSkill } = dropSecretFiles(collected.keep, (f) => readFileSync(f.abs));
+  for (const f of flagged) secretDropped.push(`${p.id}/${f.rel} (${f.rules.join(', ')})${dropSkill ? ' → bỏ cả kỹ năng' : ''}`);
+  if (dropSkill) { stats.secretSkills++; continue; }
+  stats.secretFiles += flagged.length;
+  const total = keep.reduce((n, f) => n + f.size, 0);
   for (const f of keep) zipEntries[`${p.id}/${f.rel}`] = [new Uint8Array(readFileSync(f.abs)), { level: 9, mtime: new Date('2026-01-01T00:00:00Z') }];
   if (p.extraLicense && !keep.some((f) => /^(license|licence|copying)(\.|$)/i.test(f.rel))) {
     zipEntries[`${p.id}/LICENSE`] = [new Uint8Array(readFileSync(p.extraLicense)), { level: 9, mtime: new Date('2026-01-01T00:00:00Z') }];
@@ -241,6 +266,7 @@ for (const [repo, u] of [...reposUsed].sort((a, b) => a[0].localeCompare(b[0])))
 }
 writeFileSync(path.join(OUT, 'NOTICE.md'), `${notice.join('\n')}\n`);
 
+if (secretDropped.length) console.log(`Không đóng gói vì trông như khoá bí mật (${secretDropped.length}):\n  ${secretDropped.join('\n  ')}`);
 const zipSize = statSync(path.join(OUT, 'skills.zip')).size;
 console.log(JSON.stringify({ ...stats, packaged: index.length, zipMB: +(zipSize / 1048576).toFixed(2), indexKB: +(statSync(path.join(OUT, 'index.json')).size / 1024).toFixed(0), repos: reposUsed.size }, null, 2));
 }

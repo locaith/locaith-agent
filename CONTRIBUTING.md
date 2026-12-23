@@ -21,7 +21,7 @@ npm run build:cli      # writes dist-cli/locaith.cjs, the terminal app
 
 The tests for the Python package that ships the terminal app run with `python -m unittest discover -s packages/locaith-cli-py/tests`.
 
-The Market skills inside the release packages are not stored in this repository: run `node scripts/fetch-market-sources.mjs --dest <folder>` then `node scripts/build-market.mjs --src <folder>` in `extension/` to rebuild them from the open-source repositories listed in the first script; a test that needs them skips itself when they are missing.
+The Market skills inside the release packages are not stored in this repository: run `node scripts/fetch-market-sources.mjs --dest <folder>` then `node scripts/build-market.mjs --src <folder>` in `extension/` to rebuild them from the open-source repositories listed in the first script; a test that needs them skips itself when they are missing. The build leaves out any skill file that looks like a key or token (`scripts/secret-scan.mjs`), and `npm run package` checks the finished `.vsix`, nested archives included (`scripts/check-package-secrets.mjs`): the VS Code Marketplace turns down a package that contains anything it reads as a secret.
 
 ## Pull requests
 

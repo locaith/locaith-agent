@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SkillMarket } from '../src/core/market/market';
+// @ts-expect-error — script .mjs không có khai báo kiểu
+import { scanZipEntries } from '../scripts/secret-scan.mjs';
 
 /**
  * (0.7.43) Chợ kỹ năng THẬT đóng trong gói (market/ do scripts/build-market.mjs sinh, không nằm trong kho công khai — thiếu thì bỏ qua):
@@ -27,6 +29,14 @@ describe.skipIf(!HAS_MARKET)('Chợ kỹ năng đóng gói', () => {
     }
     expect(fs.readFileSync(path.join(DIR, 'NOTICE.md'), 'utf8')).toMatch(/\| Kho \| Nguồn \| Giấy phép \| Số kỹ năng \|/);
   }, 60_000);
+
+  it('(0.7.45) không có chuỗi trông như khoá bí mật trong skills.zip / index.json — Marketplace quét cả bên trong và không duyệt CẢ bản (0.7.43, 0.7.44)', () => {
+    const hits = scanZipEntries({
+      'extension/market/skills.zip': new Uint8Array(fs.readFileSync(path.join(DIR, 'skills.zip'))),
+      'extension/market/index.json': new Uint8Array(fs.readFileSync(path.join(DIR, 'index.json'))),
+    }) as { path: string; line: number; rule: string }[];
+    expect(hits.map((h) => `${h.path}:${h.line} ${h.rule}`)).toEqual([]);
+  }, 120_000);
 
   it('tìm «landing page website responsive» ra kỹ năng làm web; đọc được frontend-design, shadcn, web-quality-audit', async () => {
     const m = new SkillMarket(DIR, fs.mkdtempSync(path.join(os.tmpdir(), 'nd-mk-real-')));

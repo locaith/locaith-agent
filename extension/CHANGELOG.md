@@ -1,6 +1,14 @@
 # Changelog
 
 
+## 0.7.45 - 2026-12-23
+
+- **0.7.43 and 0.7.44 never reached the VS Code Marketplace; this release brings both.** The Marketplace scans every upload for secrets, inside bundled archives too, and turned both packages down: one test file of a third-party skill in the Market (`power-platform-alm-review/tests/test_alm_scan.py`, from an open-source repository) holds a made-up Azure Logic App address with a signature, which the scan reads as a live key. VS Code kept offering 0.7.42 in the meantime. Everything listed under 0.7.43 and 0.7.44 arrives with this version: the rebuilt Market (1,809 skills from 32 repositories), the seven MCP servers for websites, the new group rows, the lines-changed chip, the merged model and reasoning chip, and dictation.
+- **The Market build leaves out any skill file that looks like a key** — Azure signatures and connection strings, cloud, code-hosting and package-registry tokens, private keys with a key body, chat webhooks and the like; a match in a skill's `SKILL.md` would leave out the whole skill rather than edit someone else's text. This time it is that one test file: all 1,809 skills are still in (that skill keeps its instructions and references), and nothing else in the Market changed.
+- **Packaging checks the finished `.vsix` with the same rules, nested archives included** (`scripts/check-package-secrets.mjs`, now run by `npm run package`), and a test fails if the packaged Market contains anything that looks like a secret, so this kind of rejection is caught before upload.
+- Tests: typecheck clean; whole suite 4,434 pass, 6 skipped (312 files), with new tests for the secret rules (the address the Marketplace turned down is caught; AWS's documented sample keys and a bare private-key header in prose are not), the scan inside nested archives, the Market build leaving the file out, and the packaged Market.
+- The CLI and the Chrome / Edge package carry no Market and are not affected; the Chrome / Edge package stays at 0.7.44.
+
 ## 0.7.44 - 2026-12-23
 
 - **Dictate into the chat, like Claude Code.** A microphone button next to Send (or **Ctrl+Alt+V** while the chat view has focus, command *Locaith AI: Dictate*): speak, and the words appear in the input box as you talk; click again to stop. VS Code does not let a webview use the microphone, so the extension records on your machine — on Windows with PowerShell and the system's own audio interface (nothing to install), on Linux with `arecord` / `parecord` — and Gemini Live (`gemini-3.5-transcribe-live`, the model Locaith Orb uses for Vietnamese meetings) turns it into text, Vietnamese included. With your own Gemini key it uses that key; otherwise a Locaith account on Plus or Pro gets a short-lived voice session from locaith.ai, counted against the plan's allowance (at least one minute per press). The sound goes from your machine straight to Google, never through Locaith's servers.
